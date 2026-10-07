@@ -7,3 +7,8 @@ __pycache__/
 server/.api_key
 .env
 *.env
+
+# Runtime data
+server/fileforge.db
+server/fileforge.db-shm
+server/fileforge.db-wal
