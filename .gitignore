@@ -1,0 +1,9 @@
+# Python
+server/.venv/
+__pycache__/
+*.pyc
+
+# Secrets
+server/.api_key
+.env
+*.env
