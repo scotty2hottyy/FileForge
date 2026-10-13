@@ -1,0 +1,370 @@
+part of '../main.dart';
+
+const _sampleSelectedFiles = [
+  SelectedFileItem(name: 'example.pdf', type: 'PDF', size: '2.4 MB'),
+  SelectedFileItem(name: 'report.docx', type: 'DOCX', size: '1.2 MB'),
+  SelectedFileItem(name: 'photo.jpg', type: 'JPG', size: '3.8 MB'),
+];
+
+class UploadPage extends StatelessWidget {
+  const UploadPage({
+    required this.onOpenDetails,
+    this.selectedFiles = _sampleSelectedFiles,
+    this.onAddFiles,
+    this.onRemoveFile,
+    super.key,
+  });
+
+  final VoidCallback onOpenDetails;
+
+  /// Files to list. Replace the sample default with real picker results.
+  final List<SelectedFileItem> selectedFiles;
+
+  /// Called when the drop zone or "Add more files" is tapped.
+  final VoidCallback? onAddFiles;
+
+  /// Called with the index of the file whose remove button was tapped.
+  final ValueChanged<int>? onRemoveFile;
+
+  @override
+  Widget build(BuildContext context) {
+    return _PageScroll(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 870),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const _PageTitle(
+                title: 'Upload File',
+                subtitle: 'Share files securely with a simple link.',
+              ),
+              const SizedBox(height: 24),
+              _DashedDropZone(onTap: onAddFiles),
+              if (selectedFiles.isNotEmpty) ...[
+                const SizedBox(height: 15),
+                _SelectedFilesHeader(
+                  count: selectedFiles.length,
+                  onAddFiles: onAddFiles,
+                ),
+                const SizedBox(height: 8),
+                for (var i = 0; i < selectedFiles.length; i++) ...[
+                  _SelectedFileRow(
+                    file: selectedFiles[i],
+                    onRemove: onRemoveFile == null
+                        ? null
+                        : () => onRemoveFile!(i),
+                  ),
+                  if (i < selectedFiles.length - 1) const SizedBox(height: 8),
+                ],
+              ],
+              const SizedBox(height: 17),
+              const Text(
+                'Recipient email',
+                style: TextStyle(color: AppColors.muted, fontSize: 10),
+              ),
+              const SizedBox(height: 6),
+              const RecipientEmailInput(),
+              const SizedBox(height: 13),
+              const Text(
+                'Files will be stored until they are retrieved, then deleted.',
+                style: TextStyle(color: AppColors.muted, fontSize: 11),
+              ),
+              const SizedBox(height: 15),
+              _PrimaryButton(
+                label: selectedFiles.length > 1
+                    ? 'Upload ${selectedFiles.length} Files'
+                    : 'Upload',
+                onPressed: () {},
+                width: double.infinity,
+                height: 44,
+              ),
+              const SizedBox(height: 27),
+              _SectionHeading(
+                title: 'Recent Uploads',
+                trailing: TextButton(
+                  onPressed: onOpenDetails,
+                  child: const Text(
+                    'View All',
+                    style: TextStyle(color: AppColors.blueLight, fontSize: 12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              _RecentUploads(onOpenDetails: onOpenDetails),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedDropZone extends StatelessWidget {
+  const _DashedDropZone({this.onTap});
+
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xFF0B1929),
+      borderRadius: BorderRadius.circular(9),
+      child: InkWell(
+        onTap: onTap ?? _doNothing,
+        borderRadius: BorderRadius.circular(9),
+        child: Container(
+          width: double.infinity,
+          height: 166,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: const Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.cloud_upload_outlined,
+                color: AppColors.blueLight,
+                size: 36,
+              ),
+              SizedBox(height: 9),
+              Text('Drag and drop files here', style: TextStyle(fontSize: 13)),
+              SizedBox(height: 4),
+              Text(
+                'or click to select one or more files',
+                style: TextStyle(color: AppColors.muted, fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SelectedFilesHeader extends StatelessWidget {
+  const _SelectedFilesHeader({required this.count, this.onAddFiles});
+
+  final int count;
+  final VoidCallback? onAddFiles;
+
+  @override
+  Widget build(BuildContext context) {
+    return _SectionHeading(
+      title: 'Selected files ($count)',
+      trailing: TextButton.icon(
+        onPressed: onAddFiles ?? _doNothing,
+        icon: const Icon(Icons.add, size: 14),
+        label: const Text('Add more files', style: TextStyle(fontSize: 12)),
+        style: TextButton.styleFrom(foregroundColor: AppColors.blueLight),
+      ),
+    );
+  }
+}
+
+class _SelectedFileRow extends StatelessWidget {
+  const _SelectedFileRow({required this.file, this.onRemove});
+
+  final SelectedFileItem file;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 54,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: AppColors.raised,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          FileTypeIcon(type: file.type),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  file.name,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  file.size,
+                  style: const TextStyle(color: AppColors.muted, fontSize: 10),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: onRemove ?? _doNothing,
+            icon: const Icon(Icons.close, size: 16, color: AppColors.muted),
+            tooltip: 'Remove file',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RecentUploads extends StatelessWidget {
+  const _RecentUploads({required this.onOpenDetails});
+
+  final VoidCallback onOpenDetails;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        children: [
+          const _UploadTableHeader(),
+          _UploadRow(
+            name: 'project_notes.pdf',
+            type: 'PDF',
+            size: '2.4 MB',
+            created: '2 hours ago',
+            onTap: onOpenDetails,
+          ),
+          _UploadRow(
+            name: 'image.png',
+            type: 'PNG',
+            size: '1.1 MB',
+            created: '3 hours ago',
+            onTap: onOpenDetails,
+          ),
+          _UploadRow(
+            name: 'data.csv',
+            type: 'CSV',
+            size: '856 KB',
+            created: '5 hours ago',
+            onTap: onOpenDetails,
+            last: true,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _UploadTableHeader extends StatelessWidget {
+  const _UploadTableHeader();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+    child: Row(
+      children: [
+        Expanded(flex: 4, child: _TableLabel('File Name')),
+        Expanded(flex: 2, child: _TableLabel('Type')),
+        Expanded(flex: 2, child: _TableLabel('Size')),
+        Expanded(flex: 3, child: _TableLabel('Created')),
+        Expanded(flex: 2, child: _TableLabel('Status')),
+      ],
+    ),
+  );
+}
+
+class _TableLabel extends StatelessWidget {
+  const _TableLabel(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    label,
+    overflow: TextOverflow.ellipsis,
+    style: const TextStyle(
+      color: AppColors.muted,
+      fontSize: 10,
+      fontWeight: FontWeight.w500,
+    ),
+  );
+}
+
+class _UploadRow extends StatelessWidget {
+  const _UploadRow({
+    required this.name,
+    required this.type,
+    required this.size,
+    required this.created,
+    required this.onTap,
+    this.last = false,
+  });
+
+  final String name;
+  final String type;
+  final String size;
+  final String created;
+  final VoidCallback onTap;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 47),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(color: AppColors.border.withValues(alpha: 0.7)),
+            ),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 4,
+                child: Row(
+                  children: [
+                    FileTypeIcon(type: type, compact: true),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        name,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(flex: 2, child: _TableLabel(type)),
+              Expanded(flex: 2, child: _TableLabel(size)),
+              Expanded(flex: 3, child: _TableLabel(created)),
+              const Expanded(
+                flex: 2,
+                child: Row(
+                  children: [
+                    Icon(Icons.circle, size: 7, color: AppColors.amber),
+                    SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        'Waiting',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: AppColors.amber, fontSize: 10),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!last)
+                const Icon(Icons.more_horiz, size: 17, color: AppColors.muted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
