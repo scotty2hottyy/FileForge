@@ -4,25 +4,7 @@
     <option name="autoReloadType" value="NONE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="8cd4b499-9da7-4bfd-b909-94c0cb120841" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/flutter_dir/lib/main.dart" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/lib/main.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/flutter_dir/lib/models/selected_file_item.dart" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/lib/models/selected_file_item.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/flutter_dir/lib/screens/app_shell.dart" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/lib/screens/app_shell.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/flutter_dir/lib/screens/upload_page.dart" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/lib/screens/upload_page.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/flutter_dir/lib/widgets/buttons.dart" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/lib/widgets/buttons.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/flutter_dir/lib/widgets/file_type_icon.dart" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/lib/widgets/file_type_icon.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/flutter_dir/lib/widgets/layout.dart" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/lib/widgets/layout.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/flutter_dir/linux/flutter/generated_plugin_registrant.cc" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/linux/flutter/generated_plugin_registrant.cc" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/flutter_dir/linux/flutter/generated_plugins.cmake" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/linux/flutter/generated_plugins.cmake" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/flutter_dir/macos/Flutter/GeneratedPluginRegistrant.swift" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/macos/Flutter/GeneratedPluginRegistrant.swift" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/flutter_dir/macos/Runner/DebugProfile.entitlements" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/macos/Runner/DebugProfile.entitlements" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/flutter_dir/macos/Runner/Release.entitlements" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/macos/Runner/Release.entitlements" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/flutter_dir/pubspec.lock" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/pubspec.lock" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/flutter_dir/pubspec.yaml" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/pubspec.yaml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/flutter_dir/test/widget_test.dart" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/test/widget_test.dart" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/flutter_dir/windows/flutter/generated_plugin_registrant.cc" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/windows/flutter/generated_plugin_registrant.cc" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/flutter_dir/windows/flutter/generated_plugins.cmake" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/windows/flutter/generated_plugins.cmake" afterDir="false" />
-    </list>
+    <list default="true" id="8cd4b499-9da7-4bfd-b909-94c0cb120841" name="Changes" comment="" />
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
@@ -68,7 +50,7 @@
     "cidr.known.project.marker": "true",
     "com.google.services.firebase.aqiPopupShown": "true",
     "dart.analysis.tool.window.visible": "false",
-    "git-widget-placeholder": "main",
+    "git-widget-placeholder": "implement__file__select",
     "io.flutter.project.isFirstOpen": "true",
     "io.flutter.reload.alreadyRun": "true",
     "kotlin-language-version-configured": "true",
