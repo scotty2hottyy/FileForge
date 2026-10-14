@@ -19,7 +19,7 @@ def send_transfer_email(recipient_email: str, transfer_code: str) -> None:
     ):
         raise RuntimeError("FileForge SMTP configuration is incomplete")
 
-    download_url = f"{BASE_URL}/download/{transfer_code}"
+    download_url = f"{BASE_URL}/transfer/{transfer_code}"
 
     message = EmailMessage()
     message["Subject"] = "FileForge file transfer"
