@@ -13,13 +13,15 @@ BASE_URL = os.environ.get(
 )
 
 
-def send_transfer_email(recipient_email: str, transfer_code: str) -> None:
+def send_transfer_email(
+    recipient_email: str, transfer_code: str, base_url: str | None = None
+) -> None:
     if not all(
         [SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD, FROM_EMAIL]
     ):
         raise RuntimeError("FileForge SMTP configuration is incomplete")
 
-    download_url = f"{BASE_URL}/transfer/{transfer_code}"
+    download_url = f"{(base_url or BASE_URL).rstrip('/')}/transfer/{transfer_code}"
 
     message = EmailMessage()
     message["Subject"] = "FileForge file transfer"
@@ -30,7 +32,7 @@ def send_transfer_email(recipient_email: str, transfer_code: str) -> None:
         "A file has been shared with you through FileForge.\n\n"
         f"Download: {download_url}\n\n"
         "This link is temporary and will stop working after the "
-        "transfer is downloaded or expires."
+        "transfer expires."
     )
 
     with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=30) as smtp:

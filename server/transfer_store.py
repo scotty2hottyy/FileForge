@@ -77,4 +77,9 @@ def update_download_status(code: str, status: str):
         )
 
 
+def delete_transfer(code: str) -> None:
+    with get_connection() as db:
+        db.execute("DELETE FROM transfers WHERE code = ?", (code,))
+
+
 initialize_database()
