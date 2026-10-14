@@ -38,11 +38,13 @@ class _SectionHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      Text(
-        title,
-        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+      Expanded(
+        child: Text(
+          title,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        ),
       ),
-      const Spacer(),
+      const SizedBox(width: 8),
       trailing,
     ],
   );

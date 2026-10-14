@@ -1,8 +1,14 @@
 part of '../main.dart';
 
 class AppShell extends StatelessWidget {
-  const AppShell({required this.screen, required this.onNavigate, super.key});
+  const AppShell({
+    required this.screen,
+    required this.onNavigate,
+    required this.selection,
+    super.key,
+  });
 
+  final FileSelectionController selection;
   final AppScreen screen;
   final ValueChanged<AppScreen> onNavigate;
 
@@ -46,7 +52,10 @@ class AppShell extends StatelessWidget {
   Widget _screenContent(BuildContext context) {
     switch (screen) {
       case AppScreen.upload:
-        return UploadPage(onOpenDetails: () => onNavigate(AppScreen.details));
+        return UploadPage(
+          selection: selection,
+          onOpenDetails: () => onNavigate(AppScreen.details),
+        );
       case AppScreen.details:
         return ShareDetailsPage(
           onBack: () => onNavigate(AppScreen.upload),

@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="AutoImportSettings">
+    <option name="autoReloadType" value="NONE" />
+  </component>
+  <component name="ChangeListManager">
+    <list default="true" id="8cd4b499-9da7-4bfd-b909-94c0cb120841" name="Changes" comment="">
+      <change beforePath="$PROJECT_DIR$/flutter_dir/lib/main.dart" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/lib/main.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/flutter_dir/lib/models/selected_file_item.dart" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/lib/models/selected_file_item.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/flutter_dir/lib/screens/app_shell.dart" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/lib/screens/app_shell.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/flutter_dir/lib/screens/upload_page.dart" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/lib/screens/upload_page.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/flutter_dir/lib/widgets/buttons.dart" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/lib/widgets/buttons.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/flutter_dir/lib/widgets/file_type_icon.dart" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/lib/widgets/file_type_icon.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/flutter_dir/lib/widgets/layout.dart" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/lib/widgets/layout.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/flutter_dir/linux/flutter/generated_plugin_registrant.cc" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/linux/flutter/generated_plugin_registrant.cc" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/flutter_dir/linux/flutter/generated_plugins.cmake" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/linux/flutter/generated_plugins.cmake" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/flutter_dir/macos/Flutter/GeneratedPluginRegistrant.swift" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/macos/Flutter/GeneratedPluginRegistrant.swift" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/flutter_dir/macos/Runner/DebugProfile.entitlements" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/macos/Runner/DebugProfile.entitlements" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/flutter_dir/macos/Runner/Release.entitlements" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/macos/Runner/Release.entitlements" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/flutter_dir/pubspec.lock" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/pubspec.lock" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/flutter_dir/pubspec.yaml" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/pubspec.yaml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/flutter_dir/test/widget_test.dart" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/test/widget_test.dart" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/flutter_dir/windows/flutter/generated_plugin_registrant.cc" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/windows/flutter/generated_plugin_registrant.cc" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/flutter_dir/windows/flutter/generated_plugins.cmake" beforeDir="false" afterPath="$PROJECT_DIR$/flutter_dir/windows/flutter/generated_plugins.cmake" afterDir="false" />
+    </list>
+    <option name="SHOW_DIALOG" value="false" />
+    <option name="HIGHLIGHT_CONFLICTS" value="true" />
+    <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
+    <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="ClangdSettings">
+    <option name="formatViaClangd" value="false" />
+  </component>
+  <component name="Git.Settings">
+    <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="GitHubPullRequestSearchHistory">{
+  &quot;lastFilter&quot;: {
+    &quot;state&quot;: &quot;OPEN&quot;,
+    &quot;assignee&quot;: &quot;Jand245&quot;
+  }
+}</component>
+  <component name="GithubPullRequestsUISettings">{
+  &quot;selectedUrlAndAccountId&quot;: {
+    &quot;url&quot;: &quot;https://github.com/scotty2hottyy/FileForge.git&quot;,
+    &quot;accountId&quot;: &quot;a34f35b3-4ec8-4774-b1e1-a8d1b2c33369&quot;
+  }
+}</component>
+  <component name="ProjectColorInfo">{
+  &quot;associatedIndex&quot;: 7,
+  &quot;fromUser&quot;: false
+}</component>
+  <component name="ProjectId" id="3KfICA59MtDt5tIGWjUVsiR0CX2" />
+  <component name="ProjectViewState">
+    <option name="hideEmptyMiddlePackages" value="true" />
+    <option name="showLibraryContents" value="true" />
+  </component>
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "Flutter.main.dart.executor": "Run",
+    "ModuleVcsDetector.initialDetectionPerformed": "true",
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
+    "RunOnceActivity.cidr.known.project.marker": "true",
+    "RunOnceActivity.git.unshallow": "true",
+    "RunOnceActivity.readMode.enableVisualFormatting": "true",
+    "cf.first.check.clang-format": "false",
+    "cidr.known.project.marker": "true",
+    "com.google.services.firebase.aqiPopupShown": "true",
+    "dart.analysis.tool.window.visible": "false",
+    "git-widget-placeholder": "main",
+    "io.flutter.project.isFirstOpen": "true",
+    "io.flutter.reload.alreadyRun": "true",
+    "kotlin-language-version-configured": "true",
+    "settings.editor.selected.configurable": "preferences.pluginManager",
+    "show.migrate.to.gradle.popup": "false"
+  }
+}]]></component>
+  <component name="TaskManager">
+    <task active="true" id="Default" summary="Default task">
+      <changelist id="8cd4b499-9da7-4bfd-b909-94c0cb120841" name="Changes" comment="" />
+      <created>1791942066219</created>
+      <option name="number" value="Default" />
+      <option name="presentableId" value="Default" />
+      <updated>1791942066219</updated>
+    </task>
+    <servers />
+  </component>
+</project>
