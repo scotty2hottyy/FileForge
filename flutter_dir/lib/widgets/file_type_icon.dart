@@ -23,12 +23,15 @@ class FileTypeIcon extends StatelessWidget {
         color: color.withValues(alpha: 0.17),
         borderRadius: BorderRadius.circular(5),
       ),
-      child: Text(
-        type,
-        style: TextStyle(
-          color: color,
-          fontSize: compact ? 8 : 9,
-          fontWeight: FontWeight.w800,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          type,
+          style: TextStyle(
+            color: color,
+            fontSize: compact ? 8 : 9,
+            fontWeight: FontWeight.w800,
+          ),
         ),
       ),
     );

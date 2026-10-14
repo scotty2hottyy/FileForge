@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_dir/main.dart';
 
 void main() {
-  testWidgets('landing screen opens the static upload preview', (
+  testWidgets('landing screen opens the empty upload selection', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const FileForgeApp());

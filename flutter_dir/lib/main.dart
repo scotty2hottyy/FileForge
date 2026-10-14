@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:desktop_drop/desktop_drop.dart';
 
 part 'screens/landing_page.dart';
 part 'screens/app_shell.dart';
@@ -7,6 +10,7 @@ part 'screens/share_details_page.dart';
 part 'screens/retrieve_page.dart';
 part 'screens/conversion_pages.dart';
 part 'models/selected_file_item.dart';
+part 'models/file_selection.dart';
 part 'widgets/brand_mark.dart';
 part 'widgets/buttons.dart';
 part 'widgets/file_type_icon.dart';
@@ -44,6 +48,14 @@ class FileForgeApp extends StatefulWidget {
 class _FileForgeAppState extends State<FileForgeApp> {
   AppScreen _screen = AppScreen.landing;
 
+  final _selection = FileSelectionController();
+
+  @override
+  void dispose() {
+    _selection.dispose();
+    super.dispose();
+  }
+
   void _show(AppScreen screen) => setState(() => _screen = screen);
 
   @override
@@ -64,7 +76,7 @@ class _FileForgeAppState extends State<FileForgeApp> {
       ),
       home: _screen == AppScreen.landing
           ? LandingPage(onGetStarted: () => _show(AppScreen.upload))
-          : AppShell(screen: _screen, onNavigate: _show),
+          : AppShell(screen: _screen, onNavigate: _show, selection: _selection),
     );
   }
 }
