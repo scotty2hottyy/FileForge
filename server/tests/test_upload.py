@@ -71,10 +71,10 @@ async def request_upload(fields=(), files=(), authorization="Bearer test-key"):
     return status, json.loads(payload)
 
 
-async def request_public_get(path):
+async def request_public_get(path, method="GET"):
     scope = {
         "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
-        "http_version": "1.1", "method": "GET", "scheme": "https",
+        "http_version": "1.1", "method": method, "scheme": "https",
         "path": path, "raw_path": path.encode(), "query_string": b"",
         "root_path": "", "headers": [], "client": ("test", 1234),
         "server": ("test", 443),
@@ -131,6 +131,7 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(page_status, 200)
         self.assertIn(b"2 files (ZIP archive)", page)
         self.assertIn(f'/download/{result["code"]}'.encode(), page)
+        self.assertIn(b"showSaveFilePicker", page)
 
         spooled_files = []
         original_spooled_file = tempfile.SpooledTemporaryFile
@@ -151,6 +152,13 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
             self.assertCountEqual(bundle.namelist(), ["one.txt", "two.pdf"])
             self.assertEqual(bundle.read("one.txt"), b"first")
             self.assertEqual(bundle.read("two.pdf"), b"second")
+        self.assertTrue(file_storage.get_transfer_directory(result["code"]).exists())
+        self.assertEqual(transfer_store.get_transfer(result["code"])["download_status"], "pending")
+        completion_status, _, completion_body = await request_public_get(
+            f"/download/{result['code']}/complete", method="POST"
+        )
+        self.assertEqual(completion_status, 200)
+        self.assertEqual(json.loads(completion_body), {"status": "completed"})
         self.assertFalse(file_storage.get_transfer_directory(result["code"]).exists())
         self.assertEqual(transfer_store.get_transfer(result["code"])["download_status"], "completed")
 
@@ -173,6 +181,12 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(download_status, 200)
         self.assertEqual(body, b"first")
         self.assertIn("one.txt", headers["content-disposition"])
+        self.assertTrue(file_storage.get_transfer_directory(code).exists())
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "pending")
+        completion_status, _, _ = await request_public_get(
+            f"/download/{code}/complete", method="POST"
+        )
+        self.assertEqual(completion_status, 200)
         self.assertFalse(file_storage.get_transfer_directory(code).exists())
         self.assertEqual(transfer_store.get_transfer(code)["download_status"], "completed")
 

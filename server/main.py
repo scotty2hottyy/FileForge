@@ -12,7 +12,6 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
-from starlette.background import BackgroundTask
 
 from file_storage import (
     create_transfer_directory,
@@ -194,10 +193,13 @@ def transfer_page(code: str):
 
     if len(files) == 1:
         file_description = html.escape(files[0].name)
+        download_filename = files[0].name
     else:
         file_description = f"{len(files)} files (ZIP archive)"
+        download_filename = f"fileforge-{code}.zip"
 
     safe_code = html.escape(code)
+    safe_download_filename = html.escape(download_filename, quote=True)
 
     return HTMLResponse(
         content=f"""<!doctype html>
@@ -243,6 +245,22 @@ def transfer_page(code: str):
             font-weight: bold;
         }}
 
+        .download[hidden] {{
+            display: none;
+        }}
+
+        button.download {{
+            border: 0;
+            cursor: pointer;
+            font: inherit;
+            font-weight: bold;
+        }}
+
+        button.download:disabled {{
+            cursor: wait;
+            opacity: 0.65;
+        }}
+
         .note {{
             margin-top: 24px;
             color: #666;
@@ -257,18 +275,69 @@ def transfer_page(code: str):
 
         <div class="file">{file_description}</div>
 
-        <a class="download" href="/download/{safe_code}">
+        <button class="download" id="download" type="button"
+            data-filename="{safe_download_filename}">Save download</button>
+        <a class="download" id="fallback-download" href="/download/{safe_code}" hidden>
             Download
         </a>
 
-        <p class="note">
+        <p class="note" id="download-status" aria-live="polite">
             This transfer is temporary and will stop working after it expires.
         </p>
     </main>
+    <script>
+        const downloadButton = document.getElementById("download");
+        const fallbackDownload = document.getElementById("fallback-download");
+        const downloadStatus = document.getElementById("download-status");
+
+        if (typeof window.showSaveFilePicker !== "function") {{
+            downloadButton.hidden = true;
+            downloadStatus.textContent =
+                "This browser cannot confirm a saved file. The transfer remains available until it expires.";
+        }} else {{
+            fallbackDownload.hidden = true;
+        }}
+
+        downloadButton.addEventListener("click", async () => {{
+            downloadButton.disabled = true;
+            try {{
+                const fileHandle = await window.showSaveFilePicker({{
+                    suggestedName: downloadButton.dataset.filename
+                }});
+                const response = await fetch("/download/{safe_code}");
+                if (!response.ok || !response.body) {{
+                    throw new Error("Download response was incomplete");
+                }}
+
+                const destination = await fileHandle.createWritable();
+                await response.body.pipeTo(destination);
+
+                const confirmation = await fetch("/download/{safe_code}/complete", {{
+                    method: "POST"
+                }});
+                if (!confirmation.ok) {{
+                    throw new Error("Download completion was not recorded");
+                }}
+                downloadStatus.textContent = "Download complete. The transfer has been removed.";
+            }} catch (error) {{
+                downloadStatus.textContent = error.name === "AbortError"
+                    ? "Save cancelled. The transfer remains available."
+                    : "The download could not be confirmed. The transfer remains available.";
+                downloadButton.disabled = false;
+            }}
+        }});
+    </script>
 </body>
 </html>
 """
     )
+
+
+@app.post("/download/{code}/complete")
+def acknowledge_download(code: str):
+    validate_transfer(code)
+    complete_transfer_download(code)
+    return {"status": "completed"}
 
 
 @app.get("/download/{code}")
@@ -321,7 +390,6 @@ def download_transfer(code: str):
                 "Content-Disposition": f'attachment; filename="fileforge-{code}.zip"',
                 "Content-Length": str(archive_size),
             },
-            background=BackgroundTask(complete_transfer_download, code),
         )
 
     file_path = files[0]
@@ -330,5 +398,4 @@ def download_transfer(code: str):
         path=file_path,
         filename=file_path.name,
         media_type="application/octet-stream",
-        background=BackgroundTask(complete_transfer_download, code),
     )
