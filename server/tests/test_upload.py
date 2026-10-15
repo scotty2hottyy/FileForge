@@ -151,8 +151,8 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
             self.assertCountEqual(bundle.namelist(), ["one.txt", "two.pdf"])
             self.assertEqual(bundle.read("one.txt"), b"first")
             self.assertEqual(bundle.read("two.pdf"), b"second")
-        self.assertTrue(file_storage.get_transfer_directory(result["code"]).exists())
-        self.assertEqual(transfer_store.get_transfer(result["code"])["download_status"], "pending")
+        self.assertFalse(file_storage.get_transfer_directory(result["code"]).exists())
+        self.assertEqual(transfer_store.get_transfer(result["code"])["download_status"], "completed")
 
     async def test_existing_routes_work_with_uploaded_file(self):
         self.assertEqual(main.health(), {"status": "ok"})
@@ -173,7 +173,8 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(download_status, 200)
         self.assertEqual(body, b"first")
         self.assertIn("one.txt", headers["content-disposition"])
-        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "pending")
+        self.assertFalse(file_storage.get_transfer_directory(code).exists())
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "completed")
 
     async def test_invalid_or_missing_public_transfer(self):
         for path in ("/download/invalid!", "/download/Missing1234", "/transfer/Missing1234"):

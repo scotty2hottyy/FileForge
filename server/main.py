@@ -21,7 +21,12 @@ from file_storage import (
     list_transfer_files,
 )
 from transfer_codes import release_transfer_code, reserve_transfer_code
-from transfer_store import create_transfer, delete_transfer, get_transfer
+from transfer_store import (
+    create_transfer,
+    delete_transfer,
+    get_transfer,
+    update_download_status,
+)
 from upload_limits import validate_file_size, validate_transfer_size
 
 # The server is also run from server/; the existing mail module lives at the repo root.
@@ -178,6 +183,11 @@ def validate_transfer(code: str):
     return transfer, files
 
 
+def complete_transfer_download(code: str) -> None:
+    delete_transfer_files(code)
+    update_download_status(code, "completed")
+
+
 @app.get("/transfer/{code}", response_class=HTMLResponse)
 def transfer_page(code: str):
     _, files = validate_transfer(code)
@@ -311,7 +321,7 @@ def download_transfer(code: str):
                 "Content-Disposition": f'attachment; filename="fileforge-{code}.zip"',
                 "Content-Length": str(archive_size),
             },
-            background=BackgroundTask(archive.close),
+            background=BackgroundTask(complete_transfer_download, code),
         )
 
     file_path = files[0]
@@ -320,4 +330,5 @@ def download_transfer(code: str):
         path=file_path,
         filename=file_path.name,
         media_type="application/octet-stream",
+        background=BackgroundTask(complete_transfer_download, code),
     )
