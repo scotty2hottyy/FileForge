@@ -1,0 +1,10 @@
+[Unit]
+Description=Run FileForge expiration cleanup hourly
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+Unit=fileforge-expiration.service
+
+[Install]
+WantedBy=timers.target

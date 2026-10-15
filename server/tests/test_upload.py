@@ -1,14 +1,18 @@
+import asyncio
 import io
 import json
+import sqlite3
 import sys
 import tempfile
 import unittest
 import zipfile
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
 import anyio.to_thread
+from starlette.requests import ClientDisconnect
 
 SERVER_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SERVER_DIR))
@@ -16,6 +20,8 @@ sys.path.insert(0, str(SERVER_DIR))
 import file_storage
 import main
 import email_service
+import cleanup_expired
+import transfer_codes
 import transfer_store
 import upload_limits
 
@@ -71,20 +77,24 @@ async def request_upload(fields=(), files=(), authorization="Bearer test-key"):
     return status, json.loads(payload)
 
 
-async def request_public_get(path, method="GET"):
+async def request_public_get(path, method="GET", send_hook=None, headers=(), extensions=None, body=b""):
     scope = {
         "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
         "http_version": "1.1", "method": method, "scheme": "https",
         "path": path, "raw_path": path.encode(), "query_string": b"",
-        "root_path": "", "headers": [], "client": ("test", 1234),
+        "root_path": "", "headers": list(headers), "client": ("test", 1234),
         "server": ("test", 443),
     }
+    if extensions is not None:
+        scope["extensions"] = extensions
     messages = []
 
     async def receive():
-        return {"type": "http.request", "body": b"", "more_body": False}
+        return {"type": "http.request", "body": body, "more_body": False}
 
     async def send(message):
+        if send_hook is not None:
+            await send_hook(message)
         messages.append(message)
 
     await main.app(scope, receive, send)
@@ -92,6 +102,15 @@ async def request_public_get(path, method="GET"):
     headers = {name.decode().lower(): value.decode() for name, value in start["headers"]}
     body = b"".join(message.get("body", b"") for message in messages if message["type"] == "http.response.body")
     return start["status"], headers, body
+
+
+async def acknowledge(code, token):
+    return await request_public_get(
+        f"/download/{code}/receipt",
+        method="POST",
+        headers=[(b"content-type", b"application/json")],
+        body=json.dumps({"token": token}).encode(),
+    )
 
 
 class UploadTests(unittest.IsolatedAsyncioTestCase):
@@ -121,8 +140,8 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
         record = transfer_store.get_transfer(result["code"])
         self.assertEqual(record["recipient_email"], "person@example.com")
         self.assertEqual([item["size"] for item in json.loads(record["file_info"])], [5, 6])
-        hours = (datetime.fromisoformat(record["expires_at"]) - datetime.fromisoformat(record["uploaded_at"])).total_seconds() / 3600
-        self.assertAlmostEqual(hours, 24, places=2)
+        lifetime = datetime.fromisoformat(record["expires_at"]) - datetime.fromisoformat(record["uploaded_at"])
+        self.assertEqual(lifetime, transfer_store.TRANSFER_LIFETIME)
         self.email.assert_called_once_with(
             "person@example.com", result["code"], base_url=main.TRANSFER_PUBLIC_BASE_URL
         )
@@ -131,7 +150,9 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(page_status, 200)
         self.assertIn(b"2 files (ZIP archive)", page)
         self.assertIn(f'/download/{result["code"]}'.encode(), page)
+        self.assertIn(f'<a class="download" href="/download/{result["code"]}">'.encode(), page)
         self.assertIn(b"showSaveFilePicker", page)
+        self.assertIn(b"/receipt", page)
 
         spooled_files = []
         original_spooled_file = tempfile.SpooledTemporaryFile
@@ -153,14 +174,14 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(bundle.read("one.txt"), b"first")
             self.assertEqual(bundle.read("two.pdf"), b"second")
         self.assertTrue(file_storage.get_transfer_directory(result["code"]).exists())
-        self.assertEqual(transfer_store.get_transfer(result["code"])["download_status"], "pending")
-        completion_status, _, completion_body = await request_public_get(
-            f"/download/{result['code']}/complete", method="POST"
-        )
-        self.assertEqual(completion_status, 200)
-        self.assertEqual(json.loads(completion_body), {"status": "completed"})
+        self.assertEqual(transfer_store.get_transfer(result["code"])["download_status"], "awaiting_receipt")
+        self.assertIsNotNone(transfer_store.get_transfer(result["code"])["last_sent_at"])
+        self.assertTrue(transfer_codes.is_transfer_code_active(result["code"]))
+        self.assertEqual((await acknowledge(result["code"], headers["x-fileforge-receipt-token"]))[0], 200)
         self.assertFalse(file_storage.get_transfer_directory(result["code"]).exists())
         self.assertEqual(transfer_store.get_transfer(result["code"])["download_status"], "completed")
+        self.assertFalse(transfer_codes.is_transfer_code_active(result["code"]))
+        self.assertEqual((await request_public_get(f"/download/{result['code']}"))[0], 410)
 
     async def test_existing_routes_work_with_uploaded_file(self):
         self.assertEqual(main.health(), {"status": "ok"})
@@ -182,13 +203,296 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(body, b"first")
         self.assertIn("one.txt", headers["content-disposition"])
         self.assertTrue(file_storage.get_transfer_directory(code).exists())
-        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "pending")
-        completion_status, _, _ = await request_public_get(
-            f"/download/{code}/complete", method="POST"
-        )
-        self.assertEqual(completion_status, 200)
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "awaiting_receipt")
+        self.assertTrue(transfer_codes.is_transfer_code_active(code))
+        self.assertEqual((await acknowledge(code, headers["x-fileforge-receipt-token"]))[0], 200)
         self.assertFalse(file_storage.get_transfer_directory(code).exists())
         self.assertEqual(transfer_store.get_transfer(code)["download_status"], "completed")
+        self.assertFalse(transfer_codes.is_transfer_code_active(code))
+        self.assertEqual((await request_public_get(f"/transfer/{code}"))[0], 410)
+        self.assertEqual((await acknowledge(code, headers["x-fileforge-receipt-token"]))[0], 410)
+
+    async def test_completion_requires_a_successful_download(self):
+        status, result = await request_upload(
+            [("recipient_email", "person@example.com")], [("one.txt", b"first")]
+        )
+        self.assertEqual(status, 200)
+        code = result["code"]
+        self.assertEqual((await request_public_get(f"/download/{code}/complete", method="POST"))[0], 404)
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "pending")
+        self.assertTrue(file_storage.get_transfer_directory(code).exists())
+        self.assertEqual((await acknowledge(code, "wrong"))[0], 404)
+
+        observed = {}
+
+        async def fail_send(message):
+            if message["type"] == "http.response.start":
+                observed["token"] = dict(message["headers"])[b"x-fileforge-receipt-token"].decode()
+            if message["type"] == "http.response.body":
+                raise OSError("client disconnected")
+
+        with self.assertRaises(OSError):
+            await request_public_get(f"/download/{code}", send_hook=fail_send)
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "pending")
+        self.assertTrue(file_storage.get_transfer_directory(code).exists())
+        self.assertEqual((await acknowledge(code, observed["token"]))[0], 404)
+
+        status, headers, _ = await request_public_get(f"/download/{code}")
+        self.assertEqual(status, 200)
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "awaiting_receipt")
+        self.assertTrue(file_storage.get_transfer_directory(code).exists())
+        self.assertEqual((await acknowledge(code, "x" * 43))[0], 404)
+        self.assertEqual((await acknowledge(code, headers["x-fileforge-receipt-token"]))[0], 200)
+        self.assertFalse(file_storage.get_transfer_directory(code).exists())
+        self.assertEqual((await request_public_get(f"/download/{code}"))[0], 410)
+
+    async def test_zip_send_failure_closes_temp_and_keeps_originals(self):
+        _, result = await request_upload(
+            [("recipient_email", "person@example.com")],
+            [("one.txt", b"first"), ("two.txt", b"second")],
+        )
+        code = result["code"]
+        archives = []
+        original_spooled_file = tempfile.SpooledTemporaryFile
+
+        def track_archive(*args, **kwargs):
+            archive = original_spooled_file(*args, **kwargs)
+            archives.append(archive)
+            return archive
+
+        async def fail_send(message):
+            if message["type"] == "http.response.body":
+                raise OSError("client disconnected")
+
+        with patch.object(main.tempfile, "SpooledTemporaryFile", side_effect=track_archive):
+            with self.assertRaises(ClientDisconnect):
+                await request_public_get(f"/download/{code}", send_hook=fail_send)
+        self.assertEqual(len(archives), 1)
+        self.assertTrue(archives[0].closed)
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "pending")
+        self.assertTrue(file_storage.get_transfer_directory(code).exists())
+
+    async def test_concurrent_download_is_rejected_until_first_finishes(self):
+        _, result = await request_upload(
+            [("recipient_email", "person@example.com")], [("one.txt", b"first")]
+        )
+        code = result["code"]
+        sending = asyncio.Event()
+        finish = asyncio.Event()
+
+        async def pause_body(message):
+            if message["type"] == "http.response.body":
+                sending.set()
+                await finish.wait()
+
+        first = asyncio.create_task(request_public_get(f"/download/{code}", send_hook=pause_body))
+        try:
+            await asyncio.wait_for(sending.wait(), timeout=2)
+            self.assertEqual((await request_public_get(f"/download/{code}"))[0], 409)
+            self.assertEqual(transfer_store.get_transfer(code)["download_status"], "pending")
+            self.assertTrue(file_storage.get_transfer_directory(code).exists())
+        finally:
+            finish.set()
+            self.assertEqual((await first)[0], 200)
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "awaiting_receipt")
+        self.assertTrue(file_storage.get_transfer_directory(code).exists())
+        status, headers, _ = await request_public_get(f"/download/{code}")
+        self.assertEqual(status, 200)
+        self.assertEqual((await acknowledge(code, headers["x-fileforge-receipt-token"]))[0], 200)
+        self.assertEqual((await request_public_get(f"/download/{code}"))[0], 410)
+
+    async def test_partial_range_does_not_complete_transfer(self):
+        _, result = await request_upload(
+            [("recipient_email", "person@example.com")], [("one.txt", b"first")]
+        )
+        code = result["code"]
+        status, _, body = await request_public_get(
+            f"/download/{code}", headers=[(b"range", b"bytes=0-1")]
+        )
+        self.assertEqual(status, 206)
+        self.assertEqual(body, b"fi")
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "pending")
+        self.assertTrue(file_storage.get_transfer_directory(code).exists())
+
+    async def test_status_write_failure_preserves_files(self):
+        _, result = await request_upload(
+            [("recipient_email", "person@example.com")], [("one.txt", b"first")]
+        )
+        code = result["code"]
+        with patch.object(main, "mark_download_sent", side_effect=RuntimeError("database unavailable")):
+            with self.assertRaises(RuntimeError):
+                await request_public_get(f"/download/{code}")
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "pending")
+        self.assertTrue(file_storage.get_transfer_directory(code).exists())
+        self.assertTrue(transfer_codes.is_transfer_code_active(code))
+        self.assertEqual((await request_public_get(f"/download/{code}"))[0], 200)
+
+    async def test_pathsend_extension_still_streams_and_completes(self):
+        _, result = await request_upload(
+            [("recipient_email", "person@example.com")], [("one.txt", b"first")]
+        )
+        code = result["code"]
+        status, _, body = await request_public_get(
+            f"/download/{code}", extensions={"http.response.pathsend": {}}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(body, b"first")
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "awaiting_receipt")
+        self.assertTrue(transfer_codes.is_transfer_code_active(code))
+
+    async def test_receipt_before_send_and_old_attempt_are_rejected(self):
+        _, result = await request_upload(
+            [("recipient_email", "person@example.com")], [("one.txt", b"first")]
+        )
+        code = result["code"]
+        sending = asyncio.Event()
+        finish = asyncio.Event()
+        observed = {}
+
+        async def pause_body(message):
+            if message["type"] == "http.response.start":
+                observed["token"] = dict(message["headers"])[b"x-fileforge-receipt-token"].decode()
+            if message["type"] == "http.response.body":
+                sending.set()
+                await finish.wait()
+
+        first = asyncio.create_task(request_public_get(f"/download/{code}", send_hook=pause_body))
+        try:
+            await asyncio.wait_for(sending.wait(), timeout=2)
+            self.assertEqual((await acknowledge(code, observed["token"]))[0], 409)
+            self.assertEqual(transfer_store.get_transfer(code)["download_status"], "pending")
+        finally:
+            finish.set()
+            await first
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "awaiting_receipt")
+
+        _, newer_headers, _ = await request_public_get(f"/download/{code}")
+        self.assertEqual((await acknowledge(code, observed["token"]))[0], 404)
+        _, unrelated = await request_upload(
+            [("recipient_email", "other@example.com")], [("other.txt", b"other")]
+        )
+        self.assertEqual((await acknowledge(unrelated["code"], newer_headers["x-fileforge-receipt-token"]))[0], 404)
+        self.assertEqual((await acknowledge(code, newer_headers["x-fileforge-receipt-token"]))[0], 200)
+
+    async def test_completed_file_cleanup_is_retried(self):
+        _, result = await request_upload(
+            [("recipient_email", "person@example.com")], [("one.txt", b"first")]
+        )
+        code = result["code"]
+        _, headers, _ = await request_public_get(f"/download/{code}")
+        with patch.object(main, "delete_transfer_files", side_effect=OSError("storage unavailable")):
+            with self.assertRaises(OSError):
+                await acknowledge(code, headers["x-fileforge-receipt-token"])
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "completed")
+        self.assertTrue(file_storage.get_transfer_directory(code).exists())
+        self.assertEqual(cleanup_expired.cleanup_expired_transfers(), 0)
+        self.assertFalse(file_storage.get_transfer_directory(code).exists())
+        self.assertFalse(transfer_codes.is_transfer_code_active(code))
+
+    async def test_direct_get_without_receipt_retains_files(self):
+        _, result = await request_upload(
+            [("recipient_email", "person@example.com")], [("one.txt", b"first")]
+        )
+        code = result["code"]
+        self.assertEqual((await request_public_get(f"/download/{code}"))[0], 200)
+        self.assertEqual((await request_public_get(f"/transfer/{code}"))[0], 200)
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "awaiting_receipt")
+        self.assertTrue(file_storage.get_transfer_directory(code).exists())
+        self.assertTrue(transfer_codes.is_transfer_code_active(code))
+
+    async def test_expiration_uses_upload_time_and_is_idempotent(self):
+        _, old = await request_upload(
+            [("recipient_email", "person@example.com")], [("old.txt", b"old")]
+        )
+        _, fresh = await request_upload(
+            [("recipient_email", "person@example.com")], [("new.txt", b"new")]
+        )
+        old_code, fresh_code = old["code"], fresh["code"]
+        uploaded_at = datetime.now(timezone.utc) - transfer_store.TRANSFER_LIFETIME
+        with transfer_store.get_connection() as db:
+            db.execute(
+                "UPDATE transfers SET uploaded_at = ?, expires_at = ? WHERE code = ?",
+                (uploaded_at.isoformat(), (uploaded_at + transfer_store.TRANSFER_LIFETIME).isoformat(), old_code),
+            )
+        self.assertEqual(cleanup_expired.cleanup_expired_transfers(datetime.now(timezone.utc)), 1)
+        self.assertEqual(transfer_store.get_transfer(old_code)["download_status"], "expired")
+        self.assertFalse(file_storage.get_transfer_directory(old_code).exists())
+        self.assertFalse(transfer_codes.is_transfer_code_active(old_code))
+        self.assertEqual((await request_public_get(f"/download/{old_code}"))[0], 410)
+        self.assertEqual((await request_public_get(f"/transfer/{old_code}"))[0], 410)
+        self.assertEqual(transfer_store.get_transfer(fresh_code)["download_status"], "pending")
+        self.assertTrue(file_storage.get_transfer_directory(fresh_code).exists())
+        self.assertEqual(cleanup_expired.cleanup_expired_transfers(datetime.now(timezone.utc)), 0)
+
+    async def test_expiration_removes_unacknowledged_sent_attempt(self):
+        _, result = await request_upload(
+            [("recipient_email", "person@example.com")], [("one.txt", b"first")]
+        )
+        code = result["code"]
+        _, headers, _ = await request_public_get(f"/download/{code}")
+        uploaded_at = datetime.now(timezone.utc) - transfer_store.TRANSFER_LIFETIME
+        with transfer_store.get_connection() as db:
+            db.execute(
+                "UPDATE transfers SET uploaded_at = ?, expires_at = ? WHERE code = ?",
+                (uploaded_at.isoformat(), (uploaded_at + transfer_store.TRANSFER_LIFETIME).isoformat(), code),
+            )
+        self.assertEqual(cleanup_expired.cleanup_expired_transfers(datetime.now(timezone.utc)), 1)
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "expired")
+        self.assertEqual((await acknowledge(code, headers["x-fileforge-receipt-token"]))[0], 410)
+        self.assertFalse(file_storage.get_transfer_directory(code).exists())
+
+    async def test_legacy_metadata_migrates_to_seven_days(self):
+        legacy_db = Path(self.temp.name) / "legacy.db"
+        uploaded_at = datetime.now(timezone.utc) - transfer_store.TRANSFER_LIFETIME / 2
+        with closing(sqlite3.connect(legacy_db)) as db, db:
+            db.execute(
+                "CREATE TABLE transfers (code TEXT PRIMARY KEY, recipient_email TEXT NOT NULL, "
+                "uploaded_at TEXT NOT NULL, expires_at TEXT NOT NULL, file_info TEXT NOT NULL, "
+                "download_status TEXT NOT NULL DEFAULT 'pending')"
+            )
+            db.execute(
+                "INSERT INTO transfers VALUES (?, ?, ?, ?, ?, ?)",
+                ("Legacy123456", "old@example.com", uploaded_at.isoformat(),
+                 (uploaded_at + transfer_store.TRANSFER_LIFETIME / 7).isoformat(), "[]", "pending"),
+            )
+        with patch.object(transfer_store, "DB_PATH", legacy_db):
+            transfer_store.initialize_database()
+            record = transfer_store.get_transfer("Legacy123456")
+            self.assertEqual(
+                datetime.fromisoformat(record["expires_at"]), uploaded_at + transfer_store.TRANSFER_LIFETIME
+            )
+            self.assertIn("last_sent_at", record)
+            self.assertTrue(transfer_codes.is_transfer_code_active("Legacy123456"))
+
+    async def test_expiration_skips_active_download(self):
+        _, result = await request_upload(
+            [("recipient_email", "person@example.com")], [("one.txt", b"first")]
+        )
+        code = result["code"]
+        sending = asyncio.Event()
+        finish = asyncio.Event()
+
+        async def pause_body(message):
+            if message["type"] == "http.response.body":
+                sending.set()
+                await finish.wait()
+
+        first = asyncio.create_task(request_public_get(f"/download/{code}", send_hook=pause_body))
+        try:
+            await asyncio.wait_for(sending.wait(), timeout=2)
+            uploaded_at = datetime.now(timezone.utc) - transfer_store.TRANSFER_LIFETIME
+            with transfer_store.get_connection() as db:
+                db.execute(
+                    "UPDATE transfers SET uploaded_at = ?, expires_at = ? WHERE code = ?",
+                    (uploaded_at.isoformat(), (uploaded_at + transfer_store.TRANSFER_LIFETIME).isoformat(), code),
+                )
+            self.assertEqual(cleanup_expired.cleanup_expired_transfers(datetime.now(timezone.utc)), 0)
+            self.assertTrue(file_storage.get_transfer_directory(code).exists())
+        finally:
+            finish.set()
+            await first
+        self.assertEqual(cleanup_expired.cleanup_expired_transfers(datetime.now(timezone.utc)), 1)
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "expired")
 
     async def test_invalid_or_missing_public_transfer(self):
         for path in ("/download/invalid!", "/download/Missing1234", "/transfer/Missing1234"):
@@ -211,9 +515,7 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(download_status, 404)
 
     async def test_existing_code_is_not_reused(self):
-        transfer_store.create_transfer(
-            "Existing1234", "old@example.com", datetime.now(timezone.utc), "[]"
-        )
+        transfer_store.create_transfer("Existing1234", "old@example.com", "[]")
         with patch.object(main, "reserve_transfer_code", side_effect=["Existing1234", "Fresh123456"]), patch.object(main, "release_transfer_code") as release:
             status, result = await request_upload(
                 [("recipient_email", "person@example.com")], [("one.txt", b"first")]
@@ -252,7 +554,8 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertEqual(status, 413)
         self.assertEqual(list(file_storage.STORAGE_ROOT.iterdir()), [])
-        self.assertEqual(transfer_store.get_connection().execute("SELECT count(*) FROM transfers").fetchone()[0], 0)
+        with transfer_store.get_connection() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM transfers").fetchone()[0], 0)
         with patch.object(upload_limits, "MAX_TRANSFER_SIZE", 5):
             status, _ = await request_upload(
                 [("recipient_email", "person@example.com")],

@@ -1,38 +1,38 @@
 import secrets
+import sqlite3
 import string
-import threading
+
+from transfer_store import get_connection
 
 CODE_LENGTH = 12
 ALPHABET = string.ascii_letters + string.digits
 MAX_ATTEMPTS = 100
 
-_active_codes: set[str] = set()
-_lock = threading.Lock()
-
 
 def reserve_transfer_code(length: int = CODE_LENGTH) -> str:
-    """Generate and reserve a unique code for an active transfer."""
+    """Reserve a code in SQLite so other processes see the same reservation."""
     if length < 8:
         raise ValueError("Transfer codes must be at least 8 characters")
 
-    with _lock:
-        for _ in range(MAX_ATTEMPTS):
-            code = "".join(secrets.choice(ALPHABET) for _ in range(length))
-
-            if code not in _active_codes:
-                _active_codes.add(code)
-                return code
+    for _ in range(MAX_ATTEMPTS):
+        code = "".join(secrets.choice(ALPHABET) for _ in range(length))
+        try:
+            with get_connection() as db:
+                db.execute("INSERT INTO code_reservations (code) VALUES (?)", (code,))
+        except sqlite3.IntegrityError:
+            continue
+        return code
 
     raise RuntimeError("Unable to generate a unique transfer code")
 
 
 def release_transfer_code(code: str) -> None:
-    """Release a code when its transfer completes or expires."""
-    with _lock:
-        _active_codes.discard(code)
+    with get_connection() as db:
+        db.execute("DELETE FROM code_reservations WHERE code = ?", (code,))
 
 
 def is_transfer_code_active(code: str) -> bool:
-    """Return whether a code is currently reserved."""
-    with _lock:
-        return code in _active_codes
+    with get_connection() as db:
+        return db.execute(
+            "SELECT 1 FROM code_reservations WHERE code = ?", (code,)
+        ).fetchone() is not None

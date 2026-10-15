@@ -13,7 +13,7 @@ The exact field names are `recipient_email` and `files`. Each file must have a
 filename. Filenames within a transfer must be unique. The default limits are
 500 MiB per file and 2 GiB per transfer; the server can configure different
 limits using `FILEFORGE_MAX_FILE_SIZE` and `FILEFORGE_MAX_TRANSFER_SIZE`.
-Transfers expire 24 hours after upload.
+Transfers expire seven days after upload unless the downloader confirms receipt earlier.
 To send multiple files from an app, add one multipart file part named `files`
 for **each** file. Do not send a JSON array or use `files[]` as the field name.
 
@@ -58,4 +58,9 @@ sends one ZIP archive for a multiple-file transfer.
 Recipients of single-file transfers receive the original file directly.
 The server builds each ZIP in a spooled temporary file and closes it after the
 response; it does not keep a second archive beside the uploaded files.
-Downloading does not yet mark the transfer complete or remove its original files.
+A complete `GET /download/{code}` response sets `download_status` to
+`awaiting_receipt` and includes a one-time `X-FileForge-Receipt-Token` header.
+The downloader may then send `POST /download/{code}/receipt` with JSON
+`{"token":"<receipt token>"}` after consuming the complete body. The server
+deletes the original files only after that matching receipt is accepted.
+Direct downloads without acknowledgment remain available until expiration.

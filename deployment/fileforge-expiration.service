@@ -1,0 +1,8 @@
+[Unit]
+Description=Expire unused FileForge transfers
+
+[Service]
+Type=oneshot
+User=scott
+WorkingDirectory=/home/scott/Apps/FileForge
+ExecStart=/usr/bin/python3 /home/scott/Apps/FileForge/server/cleanup_expired.py

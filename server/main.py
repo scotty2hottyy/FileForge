@@ -1,19 +1,25 @@
+import hashlib
 import html
 import json
 import os
 import re
+import secrets
 import shutil
 import stat
 import sys
 import tempfile
 import zipfile
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+from pydantic import BaseModel
+from starlette.responses import Response
 
 from file_storage import (
+    TransferBusy,
+    acquire_transfer_lock,
     create_transfer_directory,
     delete_transfer_files,
     get_transfer_directory,
@@ -21,10 +27,14 @@ from file_storage import (
 )
 from transfer_codes import release_transfer_code, reserve_transfer_code
 from transfer_store import (
+    complete_received_transfer,
     create_transfer,
+    create_download_attempt,
     delete_transfer,
+    discard_download_attempt,
     get_transfer,
-    update_download_status,
+    mark_download_sent,
+    receipt_state,
 )
 from upload_limits import validate_file_size, validate_transfer_size
 
@@ -37,7 +47,6 @@ app = FastAPI(title="FileForge API")
 API_KEY = os.environ.get("FILEFORGE_API_KEY")
 TRANSFER_CODE_PATTERN = re.compile(r"^[A-Za-z0-9]{8,64}$")
 TRANSFER_PUBLIC_BASE_URL = "https://fileforge.sonniersolution.com"
-TRANSFER_LIFETIME = timedelta(hours=24)
 UPLOAD_CHUNK_SIZE = 1024 * 1024
 
 
@@ -118,8 +127,7 @@ async def upload_transfer(
             sizes.append(size)
             file_info.append({"filename": filename, "size": size})
 
-        expires_at = datetime.now(timezone.utc) + TRANSFER_LIFETIME
-        create_transfer(code, recipient_email, expires_at, json.dumps(file_info))
+        create_transfer(code, recipient_email, json.dumps(file_info))
         metadata_created = True
         try:
             send_transfer_email(recipient_email, code, base_url=TRANSFER_PUBLIC_BASE_URL)
@@ -156,7 +164,7 @@ def validate_transfer(code: str):
     if transfer is None:
         raise HTTPException(status_code=404, detail="Transfer not found")
 
-    if transfer["download_status"] != "pending":
+    if transfer["download_status"] not in {"pending", "awaiting_receipt"}:
         raise HTTPException(status_code=410, detail="Transfer is no longer available")
 
     expires_at = datetime.fromisoformat(transfer["expires_at"])
@@ -182,9 +190,63 @@ def validate_transfer(code: str):
     return transfer, files
 
 
-def complete_transfer_download(code: str) -> None:
-    delete_transfer_files(code)
-    update_download_status(code, "completed")
+class DownloadResponse(Response):
+    """Record a sent attempt only after its final ASGI body send succeeds."""
+
+    def __init__(self, response: Response, code: str, token_hash: str, directory_fd: int, close=None):
+        super().__init__(status_code=response.status_code)
+        self.response = response
+        self.code = code
+        self.token_hash = token_hash
+        self.directory_fd = directory_fd
+        self.close = close
+        self.raw_headers = response.raw_headers
+
+    async def __call__(self, scope, receive, send):
+        final_body_sent = False
+        response_status = None
+        expected_bytes = None
+        sent_bytes = 0
+
+        async def tracked_send(message):
+            nonlocal final_body_sent, response_status, expected_bytes, sent_bytes
+            await send(message)
+            if message["type"] == "http.response.start":
+                response_status = message["status"]
+                expected_bytes = next(
+                    (int(value) for name, value in message["headers"] if name.lower() == b"content-length"),
+                    None,
+                )
+            elif message["type"] == "http.response.body":
+                sent_bytes += len(message.get("body", b""))
+                if not message.get("more_body", False):
+                    final_body_sent = True
+
+        # FileResponse may otherwise use pathsend, which bypasses body sends.
+        response_scope = dict(scope)
+        response_scope["extensions"] = dict(scope.get("extensions", {}))
+        response_scope["extensions"].pop("http.response.pathsend", None)
+        sent_recorded = False
+        try:
+            await self.response(response_scope, receive, tracked_send)
+            if (
+                scope["method"] == "GET"
+                and response_status == 200
+                and final_body_sent
+                and (expected_bytes is None or sent_bytes == expected_bytes)
+            ):
+                mark_download_sent(self.code, self.token_hash)
+                sent_recorded = True
+        finally:
+            try:
+                if not sent_recorded:
+                    discard_download_attempt(self.code, self.token_hash)
+            finally:
+                try:
+                    if self.close is not None:
+                        self.close()
+                finally:
+                    os.close(self.directory_fd)
 
 
 @app.get("/transfer/{code}", response_class=HTMLResponse)
@@ -245,21 +307,11 @@ def transfer_page(code: str):
             font-weight: bold;
         }}
 
-        .download[hidden] {{
-            display: none;
-        }}
+        .download[hidden] {{ display: none; }}
 
-        button.download {{
-            border: 0;
-            cursor: pointer;
-            font: inherit;
-            font-weight: bold;
-        }}
+        button.download {{ border: 0; cursor: pointer; font: inherit; font-weight: bold; }}
 
-        button.download:disabled {{
-            cursor: wait;
-            opacity: 0.65;
-        }}
+        button.download:disabled {{ opacity: 0.65; cursor: wait; }}
 
         .note {{
             margin-top: 24px;
@@ -275,55 +327,52 @@ def transfer_page(code: str):
 
         <div class="file">{file_description}</div>
 
-        <button class="download" id="download" type="button"
-            data-filename="{safe_download_filename}">Save download</button>
-        <a class="download" id="fallback-download" href="/download/{safe_code}" hidden>
-            Download
-        </a>
+        <button class="download" id="save-download" type="button"
+            data-filename="{safe_download_filename}" hidden>Save and confirm receipt</button>
+        <a class="download" href="/download/{safe_code}">Download directly</a>
 
         <p class="note" id="download-status" aria-live="polite">
-            This transfer is temporary and will stop working after it expires.
+            Downloads are available for seven days after upload or until receipt is confirmed.
         </p>
     </main>
     <script>
-        const downloadButton = document.getElementById("download");
-        const fallbackDownload = document.getElementById("fallback-download");
+        const saveButton = document.getElementById("save-download");
         const downloadStatus = document.getElementById("download-status");
-
-        if (typeof window.showSaveFilePicker !== "function") {{
-            downloadButton.hidden = true;
-            downloadStatus.textContent =
-                "This browser cannot confirm a saved file. The transfer remains available until it expires.";
-        }} else {{
-            fallbackDownload.hidden = true;
+        if (typeof window.showSaveFilePicker === "function") {{
+            saveButton.hidden = false;
         }}
-
-        downloadButton.addEventListener("click", async () => {{
-            downloadButton.disabled = true;
+        saveButton.addEventListener("click", async () => {{
+            saveButton.disabled = true;
             try {{
                 const fileHandle = await window.showSaveFilePicker({{
-                    suggestedName: downloadButton.dataset.filename
+                    suggestedName: saveButton.dataset.filename
                 }});
-                const response = await fetch("/download/{safe_code}");
-                if (!response.ok || !response.body) {{
-                    throw new Error("Download response was incomplete");
+                const response = await fetch("/download/{safe_code}", {{ cache: "no-store" }});
+                const token = response.headers.get("X-FileForge-Receipt-Token");
+                if (!response.ok || !response.body || !token) {{
+                    throw new Error("Download response was unavailable");
                 }}
-
                 const destination = await fileHandle.createWritable();
                 await response.body.pipeTo(destination);
-
-                const confirmation = await fetch("/download/{safe_code}/complete", {{
-                    method: "POST"
-                }});
-                if (!confirmation.ok) {{
-                    throw new Error("Download completion was not recorded");
+                let receipt;
+                for (let attempt = 0; attempt < 5; attempt++) {{
+                    receipt = await fetch("/download/{safe_code}/receipt", {{
+                        method: "POST",
+                        headers: {{ "Content-Type": "application/json" }},
+                        body: JSON.stringify({{ token }})
+                    }});
+                    if (receipt.status !== 409) break;
+                    await new Promise(resolve => setTimeout(resolve, 100));
                 }}
-                downloadStatus.textContent = "Download complete. The transfer has been removed.";
+                if (!receipt.ok) {{
+                    throw new Error("Receipt confirmation failed");
+                }}
+                downloadStatus.textContent = "Download received. The transfer has been removed.";
             }} catch (error) {{
                 downloadStatus.textContent = error.name === "AbortError"
                     ? "Save cancelled. The transfer remains available."
-                    : "The download could not be confirmed. The transfer remains available.";
-                downloadButton.disabled = false;
+                    : "Receipt was not confirmed. The transfer remains available for retry.";
+                saveButton.disabled = false;
             }}
         }});
     </script>
@@ -333,16 +382,70 @@ def transfer_page(code: str):
     )
 
 
-@app.post("/download/{code}/complete")
-def acknowledge_download(code: str):
-    validate_transfer(code)
-    complete_transfer_download(code)
-    return {"status": "completed"}
-
-
 @app.get("/download/{code}")
 def download_transfer(code: str):
-    _, files = validate_transfer(code)
+    validate_transfer(code)
+    try:
+        directory_fd = acquire_transfer_lock(code)
+    except TransferBusy:
+        raise HTTPException(status_code=409, detail="Download already in progress") from None
+    except (FileNotFoundError, NotADirectoryError):
+        validate_transfer(code)
+        raise HTTPException(status_code=404, detail="Transfer files not found") from None
+
+    try:
+        # A previous request may have completed between opening and locking.
+        _, files = validate_transfer(code)
+        token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        create_download_attempt(code, token_hash)
+        try:
+            response, close = create_download_response(code, files, token)
+        except Exception:
+            discard_download_attempt(code, token_hash)
+            raise
+        return DownloadResponse(response, code, token_hash, directory_fd, close)
+    except Exception:
+        os.close(directory_fd)
+        raise
+
+
+class ReceiptAcknowledgment(BaseModel):
+    token: str
+
+
+@app.post("/download/{code}/receipt")
+def acknowledge_receipt(code: str, acknowledgment: ReceiptAcknowledgment):
+    validate_transfer(code)
+    try:
+        directory_fd = acquire_transfer_lock(code)
+    except TransferBusy:
+        raise HTTPException(status_code=409, detail="Download is still in progress") from None
+    except (FileNotFoundError, NotADirectoryError):
+        validate_transfer(code)
+        raise HTTPException(status_code=404, detail="Transfer files not found") from None
+    try:
+        validate_transfer(code)
+        token = acknowledgment.token
+        if len(token) != 43:
+            raise HTTPException(status_code=404, detail="Receipt token not found")
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        state = receipt_state(code, token_hash)
+        if state == "prepared":
+            raise HTTPException(status_code=409, detail="Download has not finished sending")
+        if state != "sent" or not complete_received_transfer(code, token_hash):
+            raise HTTPException(status_code=404, detail="Receipt token not found")
+        try:
+            delete_transfer_files(code)
+        finally:
+            release_transfer_code(code)
+        return {"status": "completed"}
+    finally:
+        os.close(directory_fd)
+
+
+def create_download_response(code: str, files: list[Path], token: str):
+    receipt_headers = {"X-FileForge-Receipt-Token": token, "Cache-Control": "no-store"}
 
     if len(files) > 1:
         # SpooledTemporaryFile stays in memory for small archives and uses an
@@ -377,11 +480,8 @@ def download_transfer(code: str):
             raise
 
         def stream_archive():
-            try:
-                while chunk := archive.read(UPLOAD_CHUNK_SIZE):
-                    yield chunk
-            finally:
-                archive.close()
+            while chunk := archive.read(UPLOAD_CHUNK_SIZE):
+                yield chunk
 
         return StreamingResponse(
             stream_archive(),
@@ -389,8 +489,9 @@ def download_transfer(code: str):
             headers={
                 "Content-Disposition": f'attachment; filename="fileforge-{code}.zip"',
                 "Content-Length": str(archive_size),
+                **receipt_headers,
             },
-        )
+        ), archive.close
 
     file_path = files[0]
 
@@ -398,4 +499,5 @@ def download_transfer(code: str):
         path=file_path,
         filename=file_path.name,
         media_type="application/octet-stream",
-    )
+        headers=receipt_headers,
+    ), None
