@@ -46,7 +46,7 @@ class FileForgeApp extends StatefulWidget {
 }
 
 class _FileForgeAppState extends State<FileForgeApp> {
-  AppScreen _screen = AppScreen.landing;
+  AppScreen _screen = AppScreen.upload;
 
   final _selection = FileSelectionController();
 
