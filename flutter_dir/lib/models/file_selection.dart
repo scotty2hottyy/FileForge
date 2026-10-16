@@ -105,6 +105,13 @@ class FileSelectionController extends ChangeNotifier {
     }
   }
 
+  void clear() {
+    if (busy || _disposed) return;
+    _files.clear();
+    error = null;
+    _notify();
+  }
+
   void removeAt(int index) {
     _files.removeAt(index);
     _notify();

@@ -128,7 +128,7 @@ class _CopyField extends StatelessWidget {
         const SizedBox(width: 8),
         _PrimaryButton(
           label: buttonLabel,
-          onPressed: _doNothing,
+          onPressed: () => _copyText(context, value),
           width: 106,
           height: 39,
         ),
