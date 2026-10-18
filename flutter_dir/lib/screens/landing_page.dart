@@ -99,7 +99,7 @@ class LandingPage extends StatelessWidget {
                               width: 150,
                             ),
                             TextButton(
-                              onPressed: () {},
+                              onPressed: () => _showLearnMore(context),
                               child: const Text(
                                 'Learn More',
                                 style: TextStyle(color: AppColors.blueLight),

@@ -31,12 +31,21 @@ class AppShell extends StatelessWidget {
               children: [
                 _AppHeader(),
                 if (compact)
-                  _CompactNavigation(screen: screen, onNavigate: onNavigate),
+                  _CompactNavigation(
+                    screen: screen,
+                    onNavigate: onNavigate,
+                    onSettings: () => _showLocalSettings(context, selection),
+                  ),
                 Expanded(
                   child: Row(
                     children: [
                       if (!compact)
-                        _Sidebar(screen: screen, onNavigate: onNavigate),
+                        _Sidebar(
+                          screen: screen,
+                          onNavigate: onNavigate,
+                          onSettings: () =>
+                              _showLocalSettings(context, selection),
+                        ),
                       Expanded(child: _screenContent(context)),
                     ],
                   ),
@@ -110,7 +119,13 @@ class _AppHeader extends StatelessWidget {
 }
 
 class _Sidebar extends StatelessWidget {
-  const _Sidebar({required this.screen, required this.onNavigate});
+  const _Sidebar({
+    required this.screen,
+    required this.onNavigate,
+    required this.onSettings,
+  });
+
+  final VoidCallback onSettings;
 
   final AppScreen screen;
   final ValueChanged<AppScreen> onNavigate;
@@ -149,7 +164,7 @@ class _Sidebar extends StatelessWidget {
             icon: Icons.settings_outlined,
             label: 'Settings',
             selected: false,
-            onTap: () {},
+            onTap: onSettings,
           ),
         ],
       ),
@@ -158,7 +173,13 @@ class _Sidebar extends StatelessWidget {
 }
 
 class _CompactNavigation extends StatelessWidget {
-  const _CompactNavigation({required this.screen, required this.onNavigate});
+  const _CompactNavigation({
+    required this.screen,
+    required this.onNavigate,
+    required this.onSettings,
+  });
+
+  final VoidCallback onSettings;
 
   final AppScreen screen;
   final ValueChanged<AppScreen> onNavigate;
@@ -192,7 +213,7 @@ class _CompactNavigation extends StatelessWidget {
                   screen == AppScreen.convert || screen == AppScreen.complete,
               onTap: () => onNavigate(AppScreen.convert),
             ),
-            const _CompactNavItem(label: 'Settings', onTap: _doNothing),
+            _CompactNavItem(label: 'Settings', onTap: onSettings),
           ],
         ),
       ),

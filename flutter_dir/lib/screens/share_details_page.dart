@@ -7,6 +7,9 @@ class ShareDetailsPage extends StatelessWidget {
     super.key,
   });
 
+  static const shareLink = 'https://fileforge.app/r/7f3a9c2e';
+  static const accessCode = '7f3a9c2e';
+
   final VoidCallback onBack;
   final VoidCallback onPreviewRetrieve;
 
@@ -82,7 +85,7 @@ class ShareDetailsPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     const _CopyField(
-                      value: 'https://fileforge.app/r/7f3a9c2e',
+                      value: shareLink,
                       buttonLabel: 'Copy Link',
                     ),
                     const SizedBox(height: 14),
@@ -92,7 +95,7 @@ class ShareDetailsPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     const _CopyField(
-                      value: '7f3a9c2e',
+                      value: accessCode,
                       buttonLabel: 'Copy Code',
                     ),
                     const SizedBox(height: 13),
@@ -126,15 +129,14 @@ class ShareDetailsPage extends StatelessWidget {
                       spacing: 9,
                       runSpacing: 9,
                       children: [
-                        _SecondaryButton(
-                          label: 'Download Link QR',
-                          icon: Icons.qr_code_2_rounded,
-                          onPressed: () {},
-                        ),
+                        const _DownloadLinkQrButton(link: shareLink),
                         _SecondaryButton(
                           label: 'Copy Link & Code',
                           icon: Icons.link_rounded,
-                          onPressed: () {},
+                          onPressed: () => _copyText(
+                            context,
+                            'Link: $shareLink\nAccess code: $accessCode',
+                          ),
                         ),
                         _SecondaryButton(
                           label: 'Delete File',

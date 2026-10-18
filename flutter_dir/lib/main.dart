@@ -1,3 +1,7 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:file_picker/file_picker.dart';
@@ -15,6 +19,7 @@ part 'widgets/brand_mark.dart';
 part 'widgets/buttons.dart';
 part 'widgets/file_type_icon.dart';
 part 'widgets/inputs.dart';
+part 'widgets/local_actions.dart';
 part 'widgets/layout.dart';
 part 'widgets/status_pill.dart';
 
