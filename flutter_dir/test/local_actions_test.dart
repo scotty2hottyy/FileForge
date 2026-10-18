@@ -133,7 +133,9 @@ void main() {
   testWidgets('Learn More opens and closes the feature explanation', (
     tester,
   ) async {
-    await tester.pumpWidget(const FileForgeApp());
+    await tester.pumpWidget(
+      MaterialApp(home: LandingPage(onGetStarted: () {})),
+    );
     await tester.ensureVisible(find.text('Learn More'));
     await tester.tap(find.text('Learn More'));
     await tester.pumpAndSettle();
