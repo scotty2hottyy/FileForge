@@ -4,10 +4,12 @@ class UploadPage extends StatelessWidget {
   const UploadPage({
     required this.onOpenDetails,
     required this.selection,
+    this.onUploaded,
     super.key,
   });
 
   final VoidCallback onOpenDetails;
+  final VoidCallback? onUploaded;
   final FileSelectionController selection;
 
   @override
@@ -61,7 +63,9 @@ class UploadPage extends StatelessWidget {
                   for (var i = 0; i < selectedFiles.length; i++) ...[
                     _SelectedFileRow(
                       file: selectedFiles[i],
-                      onRemove: () => selection.removeAt(i),
+                      onRemove: selection.busy
+                          ? null
+                          : () => selection.removeAt(i),
                     ),
                     if (i < selectedFiles.length - 1) const SizedBox(height: 8),
                   ],
@@ -71,7 +75,10 @@ class UploadPage extends StatelessWidget {
                     style: TextStyle(color: AppColors.muted, fontSize: 10),
                   ),
                   const SizedBox(height: 6),
-                  const RecipientEmailInput(),
+                  RecipientEmailInput(
+                    controller: selection.recipientEmail,
+                    enabled: !selection.busy,
+                  ),
                   const SizedBox(height: 13),
                   const Text(
                     'Files will be stored until they are retrieved, then deleted.',
@@ -79,15 +86,28 @@ class UploadPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 15),
                   _PrimaryButton(
-                    label: selectedFiles.length > 1
+                    label: selection.uploading
+                        ? 'Uploading…'
+                        : selectedFiles.length > 1
                         ? 'Upload ${selectedFiles.length} Files'
                         : selectedFiles.isEmpty
                         ? 'Upload'
                         : 'Upload 1 File',
-                    onPressed: selectedFiles.isEmpty ? null : () {},
+                    onPressed: selectedFiles.isEmpty || selection.busy
+                        ? null
+                        : () async {
+                            final uploaded = await selection.upload(
+                              () => _requestUploadToken(context),
+                            );
+                            if (uploaded && context.mounted) onUploaded?.call();
+                          },
                     width: double.infinity,
                     height: 44,
                   ),
+                  if (selection.uploading) ...[
+                    const SizedBox(height: 10),
+                    const LinearProgressIndicator(),
+                  ],
                   const SizedBox(height: 27),
                   _SectionHeading(
                     title: 'Recent Uploads',
