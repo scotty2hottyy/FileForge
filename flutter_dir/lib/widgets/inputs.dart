@@ -72,9 +72,15 @@ class _OutlinedInput extends StatelessWidget {
 /// Editable text field matching [_OutlinedInput]. Pass [controller] or
 /// [onChanged] later to read the entered value.
 class RecipientEmailInput extends StatelessWidget {
-  const RecipientEmailInput({this.controller, this.onChanged, super.key});
+  const RecipientEmailInput({
+    this.controller,
+    this.onChanged,
+    this.enabled = true,
+    super.key,
+  });
 
   final TextEditingController? controller;
+  final bool enabled;
   final ValueChanged<String>? onChanged;
 
   @override
@@ -83,6 +89,7 @@ class RecipientEmailInput extends StatelessWidget {
       height: 39,
       child: TextField(
         controller: controller,
+        enabled: enabled,
         onChanged: onChanged,
         keyboardType: TextInputType.emailAddress,
         autocorrect: false,

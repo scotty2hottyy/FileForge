@@ -6,11 +6,15 @@ class SelectedFileItem {
     required this.name,
     required this.bytes,
     required this.identity,
+    this.openRead,
   });
 
   final String name;
   final int bytes;
   final String identity;
+
+  /// Reopens the selected source for each attempt, without buffering its contents.
+  final Stream<List<int>> Function()? openRead;
 
   String get type {
     final dot = name.lastIndexOf('.');

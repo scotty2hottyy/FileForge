@@ -89,8 +89,8 @@ void _showLearnMore(BuildContext context) {
           'You can currently select multiple files, add or remove them, and view their names and sizes. '
           'Desktop users can also drag files onto Home.\n\n'
           'Selected files stay in this session until you clear them or close the app. '
-          'Uploads, sign-in, retrieval, and conversion are not connected yet. '
-          'Recent uploads and share details are examples; copied links and QR images use those example values.',
+          'Uploads require a development API key and email the recipient a download link. Sign-in and conversion are not connected yet. '
+          'Recent uploads are examples. Share details show the latest successful transfer, or example values before your first upload.',
         ),
       ),
       actions: [

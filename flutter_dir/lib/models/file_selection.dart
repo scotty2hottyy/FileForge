@@ -1,11 +1,71 @@
 part of '../main.dart';
 
 class FileSelectionController extends ChangeNotifier {
-  FileSelectionController({Future<List<PlatformFile>> Function()? picker})
-    : _picker = picker ?? (() => FilePicker.pickFiles(type: FileType.any));
+  FileSelectionController({
+    Future<List<PlatformFile>> Function()? picker,
+    UploadService? uploadService,
+  }) : _picker = picker ?? (() => FilePicker.pickFiles(type: FileType.any)),
+       _uploadService = uploadService ?? UploadService();
 
   final Future<List<PlatformFile>> Function() _picker;
   final List<SelectedFileItem> _files = [];
+  final UploadService _uploadService;
+  final recipientEmail = TextEditingController();
+  String? _sessionToken;
+  bool uploading = false;
+  TransferResult? latestTransfer;
+
+  Future<bool> upload(Future<String?> Function() requestToken) async {
+    if (busy || _disposed) return false;
+    error = null;
+    final email = recipientEmail.text.trim();
+    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+      error = 'Enter a valid recipient email address.';
+      _notify();
+      return false;
+    }
+    if (_files.isEmpty) {
+      error = 'Select at least one file.';
+      _notify();
+      return false;
+    }
+    // Lock selection and submission before opening the credential prompt.
+    busy = true;
+    _notify();
+    try {
+      _sessionToken ??= (await requestToken())?.trim();
+      if (_disposed || _sessionToken == null || _sessionToken!.isEmpty) {
+        _sessionToken = null;
+        return false;
+      }
+      uploading = true;
+      _notify();
+      final result = await _uploadService.upload(
+        files: List.of(_files),
+        recipientEmail: email,
+        token: _sessionToken!,
+      );
+      if (_disposed) return false;
+      latestTransfer = result;
+      // Prevent accidentally submitting the same selection again.
+      _files.clear();
+      return true;
+    } on UploadFailure catch (failure) {
+      error = failure.message;
+      if (failure.statusCode == 401 || failure.statusCode == 403) {
+        _sessionToken = null;
+      }
+      return false;
+    } catch (_) {
+      error = 'Could not start the upload. Please try again.';
+      return false;
+    } finally {
+      busy = false;
+      uploading = false;
+      _notify();
+    }
+  }
+
   List<SelectedFileItem> get files => List.unmodifiable(_files);
   bool busy = false;
   String? error;
@@ -39,6 +99,7 @@ class FileSelectionController extends ChangeNotifier {
               name: file.name,
               bytes: bytes,
               identity: file.uri.normalizePath().toString(),
+              openRead: file.readAsByteStream,
             ),
           );
         } catch (_) {
@@ -80,6 +141,7 @@ class FileSelectionController extends ChangeNotifier {
             SelectedFileItem(
               name: file.name,
               bytes: bytes,
+              openRead: () => _readDroppedFile(file),
               identity: Uri.file(
                 file.path,
                 windows: defaultTargetPlatform == TargetPlatform.windows,
@@ -113,6 +175,7 @@ class FileSelectionController extends ChangeNotifier {
   }
 
   void removeAt(int index) {
+    if (busy || _disposed) return;
     _files.removeAt(index);
     _notify();
   }
@@ -120,6 +183,32 @@ class FileSelectionController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _sessionToken = null;
+    recipientEmail.dispose();
     super.dispose();
+  }
+}
+
+// Reacquire sandbox access when streaming, not just while reading metadata.
+Stream<List<int>> _readDroppedFile(DropItem file) async* {
+  final bookmark = file.extraAppleBookmark;
+  var scoped = false;
+  try {
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.macOS &&
+        bookmark != null &&
+        bookmark.isNotEmpty) {
+      scoped = await DesktopDrop.instance.startAccessingSecurityScopedResource(
+        bookmark: bookmark,
+      );
+      if (!scoped) throw StateError('File access unavailable');
+    }
+    yield* file.openRead();
+  } finally {
+    if (scoped) {
+      await DesktopDrop.instance.stopAccessingSecurityScopedResource(
+        bookmark: bookmark!,
+      );
+    }
   }
 }

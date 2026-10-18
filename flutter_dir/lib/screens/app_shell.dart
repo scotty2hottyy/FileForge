@@ -63,12 +63,17 @@ class AppShell extends StatelessWidget {
       case AppScreen.upload:
         return UploadPage(
           selection: selection,
+          onUploaded: () => onNavigate(AppScreen.details),
           onOpenDetails: () => onNavigate(AppScreen.details),
         );
       case AppScreen.details:
-        return ShareDetailsPage(
-          onBack: () => onNavigate(AppScreen.upload),
-          onPreviewRetrieve: () => onNavigate(AppScreen.retrieve),
+        return ListenableBuilder(
+          listenable: selection,
+          builder: (context, _) => ShareDetailsPage(
+            transfer: selection.latestTransfer,
+            onBack: () => onNavigate(AppScreen.upload),
+            onPreviewRetrieve: () => onNavigate(AppScreen.retrieve),
+          ),
         );
       case AppScreen.convert:
         return ConversionPage(

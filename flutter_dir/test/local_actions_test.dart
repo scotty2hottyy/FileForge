@@ -142,7 +142,7 @@ void main() {
     expect(find.text('About FileForge'), findsOneWidget);
     expect(
       find.textContaining(
-        'Uploads, sign-in, retrieval, and conversion are not connected yet.',
+        'Uploads require a development API key and email the recipient a download link.',
       ),
       findsOneWidget,
     );
