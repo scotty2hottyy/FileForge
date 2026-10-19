@@ -87,7 +87,7 @@ class UploadPage extends StatelessWidget {
                   const SizedBox(height: 15),
                   _PrimaryButton(
                     label: selection.uploading
-                        ? 'Uploading…'
+                        ? 'Uploading… ${(selection.uploadProgress * 100).round()}%'
                         : selectedFiles.length > 1
                         ? 'Upload ${selectedFiles.length} Files'
                         : selectedFiles.isEmpty
@@ -106,7 +106,7 @@ class UploadPage extends StatelessWidget {
                   ),
                   if (selection.uploading) ...[
                     const SizedBox(height: 10),
-                    const LinearProgressIndicator(),
+                    LinearProgressIndicator(value: selection.uploadProgress),
                   ],
                   const SizedBox(height: 27),
                   _SectionHeading(

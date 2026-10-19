@@ -68,6 +68,7 @@ class UploadService {
     required List<SelectedFileItem> files,
     required String recipientEmail,
     required String token,
+    void Function(int sent, int total)? onProgress,
   }) async {
     final email = recipientEmail.trim();
     if (token.trim().isEmpty || token.contains('\r') || token.contains('\n')) {
@@ -93,11 +94,17 @@ class UploadService {
         ..followRedirects = false
         ..headers['Authorization'] = 'Bearer ${token.trim()}'
         ..fields['recipient_email'] = email;
+      final total = files.fold<int>(0, (sum, file) => sum + file.bytes);
+      var sent = 0;
       for (final file in files) {
         request.files.add(
           http.MultipartFile(
             'files',
-            file.openRead!(),
+            file.openRead!().map((chunk) {
+              sent += chunk.length;
+              onProgress?.call(sent > total ? total : sent, total);
+              return chunk;
+            }),
             file.bytes,
             filename: file.name,
           ),

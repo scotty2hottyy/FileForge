@@ -13,6 +13,7 @@ class FileSelectionController extends ChangeNotifier {
   final recipientEmail = TextEditingController();
   String? _sessionToken;
   bool uploading = false;
+  double uploadProgress = 0;
   TransferResult? latestTransfer;
 
   Future<bool> upload(Future<String?> Function() requestToken) async {
@@ -39,11 +40,19 @@ class FileSelectionController extends ChangeNotifier {
         return false;
       }
       uploading = true;
+      uploadProgress = 0;
       _notify();
       final result = await _uploadService.upload(
         files: List.of(_files),
         recipientEmail: email,
         token: _sessionToken!,
+        onProgress: (sent, total) {
+          final value = total == 0 ? 0.0 : sent / total;
+          if (value - uploadProgress >= 0.01 || sent == total) {
+            uploadProgress = value;
+            _notify();
+          }
+        },
       );
       if (_disposed) return false;
       latestTransfer = result;
