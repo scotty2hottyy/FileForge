@@ -182,6 +182,7 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(transfer_store.get_transfer(result["code"])["download_status"], "completed")
         self.assertFalse(transfer_codes.is_transfer_code_active(result["code"]))
         self.assertEqual((await request_public_get(f"/download/{result['code']}"))[0], 410)
+        self.assertEqual((await request_public_get(f"/transfer/{result['code']}"))[0], 410)
 
     async def test_existing_routes_work_with_uploaded_file(self):
         self.assertEqual(main.health(), {"status": "ok"})
@@ -524,6 +525,64 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["code"], "Fresh123456")
         self.assertEqual(transfer_store.get_transfer("Existing1234")["recipient_email"], "old@example.com")
         release.assert_called_once_with("Existing1234")
+
+    async def test_completed_code_is_never_reserved_after_release_and_restart(self):
+        _, result = await request_upload(
+            [("recipient_email", "person@example.com")], [("one.txt", b"first")]
+        )
+        code = result["code"]
+        _, headers, _ = await request_public_get(f"/download/{code}")
+        self.assertEqual((await acknowledge(code, headers["x-fileforge-receipt-token"]))[0], 200)
+        self.assertFalse(transfer_codes.is_transfer_code_active(code))
+        transfer_store.initialize_database()  # Reopen the persistent database as on service startup.
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "completed")
+
+        replacement = "FreshCode123"
+        with patch.object(transfer_codes.secrets, "choice", side_effect=list(code + replacement)):
+            reserved = transfer_codes.reserve_transfer_code()
+        self.assertEqual(reserved, replacement)
+        self.assertFalse(transfer_codes.is_transfer_code_active(code))
+        transfer_codes.release_transfer_code(reserved)
+        self.assertEqual((await request_public_get(f"/transfer/{code}"))[0], 410)
+        self.assertEqual((await request_public_get(f"/download/{code}"))[0], 410)
+
+    async def test_expired_code_is_never_reserved_after_cleanup_and_restart(self):
+        _, result = await request_upload(
+            [("recipient_email", "person@example.com")], [("one.txt", b"first")]
+        )
+        code = result["code"]
+        uploaded_at = datetime.now(timezone.utc) - transfer_store.TRANSFER_LIFETIME
+        with transfer_store.get_connection() as db:
+            db.execute(
+                "UPDATE transfers SET uploaded_at = ?, expires_at = ? WHERE code = ?",
+                (uploaded_at.isoformat(), (uploaded_at + transfer_store.TRANSFER_LIFETIME).isoformat(), code),
+            )
+        self.assertEqual(cleanup_expired.cleanup_expired_transfers(datetime.now(timezone.utc)), 1)
+        self.assertFalse(transfer_codes.is_transfer_code_active(code))
+        transfer_store.initialize_database()
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "expired")
+
+        replacement = "FreshCode123"
+        with patch.object(transfer_codes.secrets, "choice", side_effect=list(code + replacement)):
+            reserved = transfer_codes.reserve_transfer_code()
+        self.assertEqual(reserved, replacement)
+        self.assertFalse(transfer_codes.is_transfer_code_active(code))
+        transfer_codes.release_transfer_code(reserved)
+        self.assertEqual((await request_public_get(f"/transfer/{code}"))[0], 410)
+        self.assertEqual((await request_public_get(f"/download/{code}"))[0], 410)
+
+    async def test_active_code_collision_retries_and_exhaustion_is_bounded(self):
+        code = transfer_codes.reserve_transfer_code()
+        replacement = "FreshCode123"
+        with patch.object(transfer_codes.secrets, "choice", side_effect=list(code + replacement)):
+            reserved = transfer_codes.reserve_transfer_code()
+        self.assertEqual(reserved, replacement)
+        self.assertTrue(transfer_codes.is_transfer_code_active(code))
+        with patch.object(transfer_codes, "MAX_ATTEMPTS", 2), patch.object(
+            transfer_codes.secrets, "choice", side_effect=list(code * 2)
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Unable to generate a unique transfer code"):
+                transfer_codes.reserve_transfer_code()
 
     async def test_notification_uses_public_transfer_url(self):
         with patch.object(email_service, "SMTP_HOST", "smtp.test"), patch.object(email_service, "SMTP_USERNAME", "user"), patch.object(email_service, "SMTP_PASSWORD", "password"), patch.object(email_service, "FROM_EMAIL", "sender@example.com"), patch.object(email_service.smtplib, "SMTP") as smtp:

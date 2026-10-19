@@ -10,7 +10,7 @@ MAX_ATTEMPTS = 100
 
 
 def reserve_transfer_code(length: int = CODE_LENGTH) -> str:
-    """Reserve a code in SQLite so other processes see the same reservation."""
+    """Reserve a code absent from both active reservations and transfer history."""
     if length < 8:
         raise ValueError("Transfer codes must be at least 8 characters")
 
@@ -18,10 +18,15 @@ def reserve_transfer_code(length: int = CODE_LENGTH) -> str:
         code = "".join(secrets.choice(ALPHABET) for _ in range(length))
         try:
             with get_connection() as db:
-                db.execute("INSERT INTO code_reservations (code) VALUES (?)", (code,))
+                result = db.execute(
+                    "INSERT INTO code_reservations (code) "
+                    "SELECT ? WHERE NOT EXISTS (SELECT 1 FROM transfers WHERE code = ?)",
+                    (code, code),
+                )
         except sqlite3.IntegrityError:
             continue
-        return code
+        if result.rowcount == 1:
+            return code
 
     raise RuntimeError("Unable to generate a unique transfer code")
 

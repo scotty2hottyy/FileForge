@@ -83,7 +83,7 @@ async def upload_transfer(
     if not files:
         raise HTTPException(status_code=400, detail="At least one file is required")
 
-    # The in-memory reservation does not know about transfers from earlier processes.
+    # Keep the metadata check as a safeguard before creating files for a code.
     for _ in range(100):
         code = reserve_transfer_code()
         try:
