@@ -1,6 +1,7 @@
 import hashlib
 import html
 import json
+import logging
 import os
 import re
 import secrets
@@ -13,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 from starlette.responses import Response
 
@@ -25,6 +26,7 @@ from file_storage import (
     get_transfer_directory,
     list_transfer_files,
 )
+from error_logging import log_failure
 from transfer_codes import release_transfer_code, reserve_transfer_code
 from transfer_store import (
     complete_received_transfer,
@@ -43,11 +45,46 @@ sys.path.append(str(Path(__file__).resolve().parent.parent))
 from email_service import send_transfer_email
 
 app = FastAPI(title="FileForge API")
+logger = logging.getLogger(__name__)
 
 API_KEY = os.environ.get("FILEFORGE_API_KEY")
 TRANSFER_CODE_PATTERN = re.compile(r"^[A-Za-z0-9]{8,64}$")
 TRANSFER_PUBLIC_BASE_URL = "https://fileforge.sonniersolution.com"
 UPLOAD_CHUNK_SIZE = 1024 * 1024
+
+
+class SafeErrorsMiddleware:
+    def __init__(self, inner_app):
+        self.inner_app = inner_app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.inner_app(scope, receive, send)
+
+        response_started = False
+
+        async def tracked_send(message):
+            nonlocal response_started
+            await send(message)
+            if message["type"] == "http.response.start":
+                response_started = True
+
+        try:
+            await self.inner_app(scope, receive, tracked_send)
+        except Exception as exc:
+            log_failure("Request", exc)
+            if response_started:
+                # HTTP status and headers have already been sent. Terminate the
+                # stream without exposing the original exception to server logs.
+                raise RuntimeError("Response streaming failed") from None
+            if scope["path"].startswith("/transfer/"):
+                response = HTMLResponse("<h1>Transfer temporarily unavailable</h1>", status_code=500)
+            else:
+                response = JSONResponse({"detail": "Internal server error"}, status_code=500)
+            await response(scope, receive, send)
+
+
+app.add_middleware(SafeErrorsMiddleware)
 
 
 @app.get("/health")
@@ -57,7 +94,8 @@ def health():
 
 def require_api_key(authorization: str | None = Header(default=None)) -> None:
     if not API_KEY:
-        raise HTTPException(status_code=500, detail="Server API key not configured")
+        logger.error("Upload API key is not configured")
+        raise HTTPException(status_code=500, detail="Internal server error")
 
     expected = f"Bearer {API_KEY}"
 
@@ -124,6 +162,9 @@ async def upload_transfer(
                         raise HTTPException(status_code=413, detail=str(exc)) from None
                     destination.write(chunk)
 
+            if size == 0:
+                raise HTTPException(status_code=400, detail="Empty files are not allowed")
+
             sizes.append(size)
             file_info.append({"filename": filename, "size": size})
 
@@ -131,7 +172,8 @@ async def upload_transfer(
         metadata_created = True
         try:
             send_transfer_email(recipient_email, code, base_url=TRANSFER_PUBLIC_BASE_URL)
-        except Exception:
+        except Exception as exc:
+            log_failure("Transfer notification", exc)
             raise HTTPException(status_code=502, detail="Unable to send transfer notification") from None
 
         return {
@@ -141,18 +183,32 @@ async def upload_transfer(
             "transfer_url": f"{TRANSFER_PUBLIC_BASE_URL}/transfer/{code}",
         }
     except Exception:
+        files_removed = False
         try:
-            if metadata_created:
-                delete_transfer(code)
-        finally:
+            delete_transfer_files(code)
+            files_removed = True
+        except Exception as exc:
+            log_failure("Upload file rollback", exc)
+        # A recorded transfer stays reserved if files remain so expiration can
+        # retry cleanup. An unrecorded attempt releases its code independently
+        # of file deletion; a leftover directory is caught on future uploads.
+        if metadata_created and files_removed:
             try:
-                delete_transfer_files(code)
-            finally:
+                delete_transfer(code)
+            except Exception as exc:
+                log_failure("Upload metadata rollback", exc)
+        if not metadata_created or files_removed:
+            try:
                 release_transfer_code(code)
+            except Exception as exc:
+                log_failure("Upload reservation rollback", exc)
         raise
     finally:
         for upload in files:
-            await upload.close()
+            try:
+                await upload.close()
+            except Exception as exc:
+                log_failure("Upload handle close", exc)
 
 
 def validate_transfer(code: str):

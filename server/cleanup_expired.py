@@ -1,9 +1,9 @@
 """Expire transfers seven days after upload. Safe to run repeatedly."""
 
 import os
-import logging
 from datetime import datetime, timezone
 
+from error_logging import log_failure
 from file_storage import (
     TransferBusy,
     acquire_transfer_lock,
@@ -18,19 +18,21 @@ from transfer_store import (
     mark_transfer_expired,
 )
 
-logger = logging.getLogger(__name__)
-
-
 def cleanup_expired_transfers(now: datetime | None = None) -> int:
     now = now or datetime.now(timezone.utc)
     expired_count = 0
     failures = 0
-    for candidate in list_cleanup_candidates(now):
+    try:
+        candidates = list_cleanup_candidates(now)
+    except Exception as exc:
+        log_failure("Expiration candidate read", exc)
+        raise RuntimeError("Unable to read expiration candidates") from None
+    for candidate in candidates:
         try:
             expired_count += cleanup_candidate(candidate["code"], now)
-        except Exception:
+        except Exception as exc:
             failures += 1
-            logger.exception("Unable to clean transfer %s", candidate["code"])
+            log_failure("Expiration cleanup", exc)
     if failures:
         raise RuntimeError(f"Failed to clean {failures} transfers")
     return expired_count

@@ -12,7 +12,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 import anyio.to_thread
-from starlette.requests import ClientDisconnect
 
 SERVER_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SERVER_DIR))
@@ -47,7 +46,7 @@ def multipart(fields=(), files=()):
     return b"".join(parts), boundary
 
 
-async def request_upload(fields=(), files=(), authorization="Bearer test-key"):
+async def request_upload(fields=(), files=(), authorization="Bearer test-key", suppress_server_exception=False):
     body, boundary = multipart(fields, files)
     headers = [(b"content-type", f"multipart/form-data; boundary={boundary}".encode())]
     if authorization is not None:
@@ -71,13 +70,17 @@ async def request_upload(fields=(), files=(), authorization="Bearer test-key"):
     async def send(message):
         messages.append(message)
 
-    await main.app(scope, receive, send)
+    try:
+        await main.app(scope, receive, send)
+    except Exception:
+        if not suppress_server_exception or not any(message["type"] == "http.response.start" for message in messages):
+            raise
     status = next(message["status"] for message in messages if message["type"] == "http.response.start")
     payload = b"".join(message.get("body", b"") for message in messages if message["type"] == "http.response.body")
     return status, json.loads(payload)
 
 
-async def request_public_get(path, method="GET", send_hook=None, headers=(), extensions=None, body=b""):
+async def request_public_get(path, method="GET", send_hook=None, headers=(), extensions=None, body=b"", suppress_server_exception=False):
     scope = {
         "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
         "http_version": "1.1", "method": method, "scheme": "https",
@@ -97,19 +100,24 @@ async def request_public_get(path, method="GET", send_hook=None, headers=(), ext
             await send_hook(message)
         messages.append(message)
 
-    await main.app(scope, receive, send)
+    try:
+        await main.app(scope, receive, send)
+    except Exception:
+        if not suppress_server_exception or not any(message["type"] == "http.response.start" for message in messages):
+            raise
     start = next(message for message in messages if message["type"] == "http.response.start")
     headers = {name.decode().lower(): value.decode() for name, value in start["headers"]}
     body = b"".join(message.get("body", b"") for message in messages if message["type"] == "http.response.body")
     return start["status"], headers, body
 
 
-async def acknowledge(code, token):
+async def acknowledge(code, token, suppress_server_exception=False):
     return await request_public_get(
         f"/download/{code}/receipt",
         method="POST",
         headers=[(b"content-type", b"application/json")],
         body=json.dumps({"token": token}).encode(),
+        suppress_server_exception=suppress_server_exception,
     )
 
 
@@ -232,7 +240,7 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
             if message["type"] == "http.response.body":
                 raise OSError("client disconnected")
 
-        with self.assertRaises(OSError):
+        with self.assertRaisesRegex(RuntimeError, "Response streaming failed"):
             await request_public_get(f"/download/{code}", send_hook=fail_send)
         self.assertEqual(transfer_store.get_transfer(code)["download_status"], "pending")
         self.assertTrue(file_storage.get_transfer_directory(code).exists())
@@ -266,7 +274,7 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
                 raise OSError("client disconnected")
 
         with patch.object(main.tempfile, "SpooledTemporaryFile", side_effect=track_archive):
-            with self.assertRaises(ClientDisconnect):
+            with self.assertRaisesRegex(RuntimeError, "Response streaming failed"):
                 await request_public_get(f"/download/{code}", send_hook=fail_send)
         self.assertEqual(len(archives), 1)
         self.assertTrue(archives[0].closed)
@@ -382,8 +390,10 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
         code = result["code"]
         _, headers, _ = await request_public_get(f"/download/{code}")
         with patch.object(main, "delete_transfer_files", side_effect=OSError("storage unavailable")):
-            with self.assertRaises(OSError):
-                await acknowledge(code, headers["x-fileforge-receipt-token"])
+            status, _, body = await acknowledge(
+                code, headers["x-fileforge-receipt-token"], suppress_server_exception=True
+            )
+        self.assertEqual((status, json.loads(body)), (500, {"detail": "Internal server error"}))
         self.assertEqual(transfer_store.get_transfer(code)["download_status"], "completed")
         self.assertTrue(file_storage.get_transfer_directory(code).exists())
         self.assertEqual(cleanup_expired.cleanup_expired_transfers(), 0)
@@ -645,6 +655,242 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["detail"], "Duplicate filenames are not allowed")
         self.assertEqual(list(file_storage.STORAGE_ROOT.iterdir()), [])
         self.email.assert_not_called()
+
+    async def test_empty_file_and_missing_receipt_token_are_client_errors(self):
+        status, result = await request_upload(
+            [("recipient_email", "person@example.com")], [("empty.txt", b"")]
+        )
+        self.assertEqual((status, result), (400, {"detail": "Empty files are not allowed"}))
+        self.assertEqual(list(file_storage.STORAGE_ROOT.iterdir()), [])
+        with transfer_store.get_connection() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM transfers").fetchone()[0], 0)
+        _, uploaded = await request_upload(
+            [("recipient_email", "person@example.com")], [("one.txt", b"first")]
+        )
+        status, _, body = await request_public_get(
+            f"/download/{uploaded['code']}/receipt", method="POST",
+            headers=[(b"content-type", b"application/json")], body=b"{}",
+        )
+        self.assertEqual(status, 422)
+        self.assertIn("detail", json.loads(body))
+
+    async def test_missing_api_key_has_safe_response(self):
+        with patch.object(main, "API_KEY", None):
+            status, result = await request_upload(
+                [("recipient_email", "person@example.com")], [("one.txt", b"first")]
+            )
+        self.assertEqual((status, result), (500, {"detail": "Internal server error"}))
+
+    async def test_storage_write_and_database_insert_failures_roll_back(self):
+        real_open = Path.open
+
+        class FailingWriter:
+            def __init__(self, path):
+                self.file = real_open(path, "wb")
+                self.writes = 0
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return self.file.__exit__(*args)
+
+            def write(self, data):
+                self.writes += 1
+                if self.writes == 2:
+                    raise OSError("PRIVATE_STORAGE_PATH")
+                return self.file.write(data)
+
+        def open_with_failure(path, mode="r", *args, **kwargs):
+            if path.name == "one.txt" and mode == "wb":
+                return FailingWriter(path)
+            return real_open(path, mode, *args, **kwargs)
+
+        with patch.object(main, "UPLOAD_CHUNK_SIZE", 2), patch.object(Path, "open", open_with_failure):
+            with self.assertLogs("fileforge.errors") as logged:
+                status, result = await request_upload(
+                    [("recipient_email", "person@example.com")], [("one.txt", b"first")],
+                    suppress_server_exception=True,
+                )
+        self.assertEqual((status, result), (500, {"detail": "Internal server error"}))
+        self.assertNotIn("PRIVATE_STORAGE_PATH", str(logged.output))
+        self.assertEqual(list(file_storage.STORAGE_ROOT.iterdir()), [])
+
+        with patch.object(main, "create_transfer", side_effect=OSError("PRIVATE_DATABASE_URL")):
+            status, result = await request_upload(
+                [("recipient_email", "person@example.com")], [("one.txt", b"first")],
+                suppress_server_exception=True,
+            )
+        self.assertEqual((status, result), (500, {"detail": "Internal server error"}))
+        self.assertEqual(list(file_storage.STORAGE_ROOT.iterdir()), [])
+        with transfer_store.get_connection() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM transfers").fetchone()[0], 0)
+
+    async def test_rollback_failure_is_safe_and_other_cleanup_still_runs(self):
+        self.email.side_effect = RuntimeError("PRIVATE_SMTP_PASSWORD")
+        with patch.object(main, "delete_transfer", side_effect=OSError("PRIVATE_DATABASE_URL")):
+            with self.assertLogs("fileforge.errors") as logged:
+                status, result = await request_upload(
+                    [("recipient_email", "person@example.com")], [("one.txt", b"first")],
+                    suppress_server_exception=True,
+                )
+        self.assertEqual((status, result), (502, {"detail": "Unable to send transfer notification"}))
+        self.assertNotIn("PRIVATE_SMTP_PASSWORD", str(logged.output))
+        self.assertNotIn("PRIVATE_DATABASE_URL", str(logged.output))
+        with transfer_store.get_connection() as db:
+            code = db.execute("SELECT code FROM transfers").fetchone()[0]
+        self.assertFalse(file_storage.get_transfer_directory(code).exists())
+        self.assertFalse(transfer_codes.is_transfer_code_active(code))
+
+    async def test_file_rollback_failure_is_recovered_by_expiration_cleanup(self):
+        self.email.side_effect = RuntimeError("PRIVATE_SMTP_PASSWORD")
+        with patch.object(main, "delete_transfer_files", side_effect=OSError("PRIVATE_STORAGE_PATH")):
+            status, result = await request_upload(
+                [("recipient_email", "person@example.com")], [("one.txt", b"first")],
+                suppress_server_exception=True,
+            )
+        self.assertEqual((status, result), (502, {"detail": "Unable to send transfer notification"}))
+        with transfer_store.get_connection() as db:
+            code = db.execute("SELECT code FROM transfers").fetchone()[0]
+            old = datetime.now(timezone.utc) - transfer_store.TRANSFER_LIFETIME
+            db.execute("UPDATE transfers SET uploaded_at = ?, expires_at = ? WHERE code = ?",
+                       (old.isoformat(), datetime.now(timezone.utc).isoformat(), code))
+        self.assertTrue(file_storage.get_transfer_directory(code).exists())
+        self.assertTrue(transfer_codes.is_transfer_code_active(code))
+        self.assertEqual(cleanup_expired.cleanup_expired_transfers(datetime.now(timezone.utc)), 1)
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "expired")
+        self.assertFalse(file_storage.get_transfer_directory(code).exists())
+        self.assertFalse(transfer_codes.is_transfer_code_active(code))
+
+    async def test_unrecorded_upload_releases_code_when_file_cleanup_fails(self):
+        with patch.object(main, "delete_transfer_files", side_effect=OSError("PRIVATE_STORAGE_PATH")):
+            with self.assertLogs("fileforge.errors") as logged:
+                status, result = await request_upload(
+                    [("recipient_email", "person@example.com")], [("empty.txt", b"")]
+                )
+        self.assertEqual((status, result), (400, {"detail": "Empty files are not allowed"}))
+        self.assertNotIn("PRIVATE_STORAGE_PATH", str(logged.output))
+        leftovers = list(file_storage.STORAGE_ROOT.iterdir())
+        self.assertEqual(len(leftovers), 1)
+        old_code = leftovers[0].name
+        self.assertIsNone(transfer_store.get_transfer(old_code))
+        self.assertFalse(transfer_codes.is_transfer_code_active(old_code))
+
+        # The abandoned directory causes a retry without holding its code.
+        replacement = "FreshCode123"
+        with patch.object(transfer_codes.secrets, "choice", side_effect=list(old_code + replacement)):
+            status, uploaded = await request_upload(
+                [("recipient_email", "person@example.com")], [("one.txt", b"first")]
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(uploaded["code"], replacement)
+        self.assertFalse(transfer_codes.is_transfer_code_active(old_code))
+
+    async def test_release_failure_is_logged_without_masking_upload_error(self):
+        with patch.object(main, "delete_transfer_files", side_effect=OSError("PRIVATE_STORAGE_PATH")), \
+             patch.object(main, "release_transfer_code", side_effect=OSError("PRIVATE_DATABASE_URL")):
+            with self.assertLogs("fileforge.errors") as logged:
+                status, result = await request_upload(
+                    [("recipient_email", "person@example.com")], [("empty.txt", b"")]
+                )
+        self.assertEqual((status, result), (400, {"detail": "Empty files are not allowed"}))
+        self.assertIn("Upload file rollback failed", str(logged.output))
+        self.assertIn("Upload reservation rollback failed", str(logged.output))
+        self.assertNotIn("PRIVATE_STORAGE_PATH", str(logged.output))
+        self.assertNotIn("PRIVATE_DATABASE_URL", str(logged.output))
+        with transfer_store.get_connection() as db:
+            code = db.execute("SELECT code FROM code_reservations").fetchone()[0]
+            self.assertEqual(db.execute("SELECT count(*) FROM transfers").fetchone()[0], 0)
+        transfer_codes.release_transfer_code(code)
+
+    async def test_reservation_and_directory_creation_failures_are_safe(self):
+        fields = [("recipient_email", "person@example.com")]
+        files = [("one.txt", b"first")]
+        with patch.object(main, "reserve_transfer_code", side_effect=RuntimeError("PRIVATE_CODE_STATE")):
+            status, result = await request_upload(fields, files, suppress_server_exception=True)
+        self.assertEqual((status, result), (500, {"detail": "Internal server error"}))
+        with patch.object(main, "create_transfer_directory", side_effect=OSError("PRIVATE_STORAGE_PATH")):
+            status, result = await request_upload(fields, files, suppress_server_exception=True)
+        self.assertEqual((status, result), (500, {"detail": "Internal server error"}))
+        with transfer_store.get_connection() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM code_reservations").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT count(*) FROM transfers").fetchone()[0], 0)
+
+    async def test_missing_file_and_storage_read_failure(self):
+        _, uploaded = await request_upload(
+            [("recipient_email", "person@example.com")], [("one.txt", b"first")]
+        )
+        code = uploaded["code"]
+        (file_storage.get_transfer_directory(code) / "one.txt").unlink()
+        self.assertEqual((await request_public_get(f"/download/{code}"))[0], 404)
+        with patch.object(main, "list_transfer_files", side_effect=OSError("PRIVATE_STORAGE_PATH")):
+            status, _, body = await request_public_get(
+                f"/download/{code}", suppress_server_exception=True
+            )
+            page_status, _, page = await request_public_get(
+                f"/transfer/{code}", suppress_server_exception=True
+            )
+        self.assertEqual((status, json.loads(body)), (500, {"detail": "Internal server error"}))
+        self.assertEqual(page_status, 500)
+        self.assertIn(b"Transfer temporarily unavailable", page)
+        self.assertNotIn(b"PRIVATE_STORAGE_PATH", page)
+
+    async def test_zip_failure_keeps_transfer_available(self):
+        _, uploaded = await request_upload(
+            [("recipient_email", "person@example.com")],
+            [("one.txt", b"first"), ("two.txt", b"second")],
+        )
+        code = uploaded["code"]
+        with patch.object(main.zipfile, "ZipFile", side_effect=OSError("PRIVATE_ZIP_PATH")):
+            status, _, body = await request_public_get(
+                f"/download/{code}", suppress_server_exception=True
+            )
+        self.assertEqual((status, json.loads(body)), (500, {"detail": "Internal server error"}))
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "pending")
+        self.assertEqual((await request_public_get(f"/download/{code}"))[0], 200)
+
+    async def test_receipt_database_failure_can_retry(self):
+        _, uploaded = await request_upload(
+            [("recipient_email", "person@example.com")], [("one.txt", b"first")]
+        )
+        code = uploaded["code"]
+        _, headers, _ = await request_public_get(f"/download/{code}")
+        token = headers["x-fileforge-receipt-token"]
+        with patch.object(main, "complete_received_transfer", side_effect=OSError("PRIVATE_DATABASE_URL")):
+            status, _, body = await acknowledge(code, token, suppress_server_exception=True)
+        self.assertEqual((status, json.loads(body)), (500, {"detail": "Internal server error"}))
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "awaiting_receipt")
+        self.assertEqual((await acknowledge(code, token))[0], 200)
+
+    async def test_cleanup_database_failure_is_logged_without_secrets(self):
+        with patch.object(cleanup_expired, "list_cleanup_candidates", side_effect=OSError("PRIVATE_DATABASE_URL")):
+            with self.assertLogs("fileforge.errors") as logged:
+                with self.assertRaisesRegex(RuntimeError, "Unable to read expiration candidates"):
+                    cleanup_expired.cleanup_expired_transfers()
+        self.assertNotIn("PRIVATE_DATABASE_URL", str(logged.output))
+
+    async def test_expiration_update_and_delete_failures_can_retry(self):
+        _, uploaded = await request_upload(
+            [("recipient_email", "person@example.com")], [("one.txt", b"first")]
+        )
+        code = uploaded["code"]
+        old = datetime.now(timezone.utc) - transfer_store.TRANSFER_LIFETIME
+        with transfer_store.get_connection() as db:
+            db.execute("UPDATE transfers SET uploaded_at = ?, expires_at = ? WHERE code = ?",
+                       (old.isoformat(), datetime.now(timezone.utc).isoformat(), code))
+        now = datetime.now(timezone.utc)
+        with patch.object(cleanup_expired, "mark_transfer_expired", side_effect=OSError("PRIVATE_DATABASE_URL")):
+            with self.assertRaisesRegex(RuntimeError, "Failed to clean 1 transfers"):
+                cleanup_expired.cleanup_expired_transfers(now)
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "pending")
+        self.assertTrue(file_storage.get_transfer_directory(code).exists())
+        with patch.object(cleanup_expired, "delete_transfer_files", side_effect=OSError("PRIVATE_STORAGE_PATH")):
+            with self.assertRaisesRegex(RuntimeError, "Failed to clean 1 transfers"):
+                cleanup_expired.cleanup_expired_transfers(now)
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "expired")
+        self.assertTrue(file_storage.get_transfer_directory(code).exists())
+        self.assertEqual(cleanup_expired.cleanup_expired_transfers(now), 0)
+        self.assertFalse(file_storage.get_transfer_directory(code).exists())
 
 
 if __name__ == "__main__":
