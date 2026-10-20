@@ -5,6 +5,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+import uuid
 import zipfile
 from contextlib import closing
 from datetime import datetime, timezone
@@ -121,6 +122,12 @@ async def acknowledge(code, token, suppress_server_exception=False):
     )
 
 
+async def poll_job(job_id, authorization="Bearer test-key"):
+    headers = [] if authorization is None else [(b"authorization", authorization.encode())]
+    status, _, body = await request_public_get(f"/jobs/{job_id}", headers=headers)
+    return status, json.loads(body)
+
+
 class UploadTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -140,12 +147,15 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
             [("one.txt", b"first"), ("two.pdf", b"second")],
         )
         self.assertEqual(status, 200)
+        self.assertEqual(result["status"], "submitted")
+        self.assertEqual(uuid.UUID(result["job_id"]).version, 4)
         self.assertEqual(result["recipient_email"], "person@example.com")
         self.assertEqual(result["file_count"], 2)
         self.assertEqual(result["transfer_url"], f"{main.TRANSFER_PUBLIC_BASE_URL}/transfer/{result['code']}")
         self.assertEqual((file_storage.get_transfer_directory(result["code"]) / "one.txt").read_bytes(), b"first")
         self.assertEqual((file_storage.get_transfer_directory(result["code"]) / "two.pdf").read_bytes(), b"second")
         record = transfer_store.get_transfer(result["code"])
+        self.assertEqual(record["job_id"], result["job_id"])
         self.assertEqual(record["recipient_email"], "person@example.com")
         self.assertEqual([item["size"] for item in json.loads(record["file_info"])], [5, 6])
         lifetime = datetime.fromisoformat(record["expires_at"]) - datetime.fromisoformat(record["uploaded_at"])
@@ -191,6 +201,62 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(transfer_codes.is_transfer_code_active(result["code"]))
         self.assertEqual((await request_public_get(f"/download/{result['code']}"))[0], 410)
         self.assertEqual((await request_public_get(f"/transfer/{result['code']}"))[0], 410)
+
+    async def test_job_polling_auth_status_and_persistence(self):
+        _, uploaded = await request_upload(
+            [("recipient_email", "person@example.com")], [("one.txt", b"first")]
+        )
+        job_id, code = uploaded["job_id"], uploaded["code"]
+        self.assertEqual(await poll_job(job_id, None), (401, {"detail": "Unauthorized"}))
+        self.assertEqual(await poll_job(job_id, "Bearer wrong"), (401, {"detail": "Unauthorized"}))
+        with patch.object(main, "API_KEY", None):
+            self.assertEqual(await poll_job(job_id), (500, {"detail": "Internal server error"}))
+        self.assertEqual(await poll_job(job_id), (200, {"job_id": job_id, "status": "submitted"}))
+        self.assertEqual(await poll_job(str(uuid.uuid4())), (404, {"detail": "Job not found"}))
+        self.assertEqual(await poll_job("bad-id"), (404, {"detail": "Job not found"}))
+
+        _, headers, body = await request_public_get(f"/download/{code}")
+        self.assertEqual(body, b"first")
+        self.assertEqual(transfer_store.get_transfer(code)["download_status"], "awaiting_receipt")
+        self.assertEqual(await poll_job(job_id), (200, {"job_id": job_id, "status": "submitted"}))
+
+        self.assertEqual((await acknowledge(code, headers["x-fileforge-receipt-token"]))[0], 200)
+        self.assertFalse(file_storage.get_transfer_directory(code).exists())
+        self.assertEqual(await poll_job(job_id), (200, {"job_id": job_id, "status": "downloaded"}))
+        transfer_store.initialize_database()  # Service-style database reopen.
+        self.assertEqual(transfer_store.get_transfer(code)["job_id"], job_id)
+        self.assertEqual(await poll_job(job_id), (200, {"job_id": job_id, "status": "downloaded"}))
+
+    async def test_uploads_get_distinct_persistent_job_ids(self):
+        first = (await request_upload(
+            [("recipient_email", "person@example.com")], [("same.txt", b"one")]
+        ))[1]
+        second = (await request_upload(
+            [("recipient_email", "person@example.com")], [("same.txt", b"two")]
+        ))[1]
+        self.assertNotEqual(first["job_id"], second["job_id"])
+        self.assertNotEqual(first["code"], second["code"])
+        with transfer_store.get_connection() as db:
+            rows = db.execute("SELECT code, job_id FROM transfers").fetchall()
+        self.assertEqual({row["job_id"] for row in rows}, {first["job_id"], second["job_id"]})
+
+    async def test_expired_job_remains_pollable_after_cleanup_and_reopen(self):
+        _, uploaded = await request_upload(
+            [("recipient_email", "person@example.com")], [("one.txt", b"first")]
+        )
+        job_id, code = uploaded["job_id"], uploaded["code"]
+        old = datetime.now(timezone.utc) - transfer_store.TRANSFER_LIFETIME
+        with transfer_store.get_connection() as db:
+            db.execute(
+                "UPDATE transfers SET uploaded_at = ?, expires_at = ? WHERE code = ?",
+                (old.isoformat(), datetime.now(timezone.utc).isoformat(), code),
+            )
+        self.assertEqual(cleanup_expired.cleanup_expired_transfers(datetime.now(timezone.utc)), 1)
+        self.assertFalse(file_storage.get_transfer_directory(code).exists())
+        self.assertEqual(await poll_job(job_id), (200, {"job_id": job_id, "status": "expired"}))
+        transfer_store.initialize_database()
+        self.assertEqual(transfer_store.get_transfer(code)["job_id"], job_id)
+        self.assertEqual(await poll_job(job_id), (200, {"job_id": job_id, "status": "expired"}))
 
     async def test_existing_routes_work_with_uploaded_file(self):
         self.assertEqual(main.health(), {"status": "ok"})
@@ -473,6 +539,9 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
                 datetime.fromisoformat(record["expires_at"]), uploaded_at + transfer_store.TRANSFER_LIFETIME
             )
             self.assertIn("last_sent_at", record)
+            self.assertEqual(uuid.UUID(record["job_id"]).version, 4)
+            transfer_store.initialize_database()
+            self.assertEqual(transfer_store.get_transfer("Legacy123456")["job_id"], record["job_id"])
             self.assertTrue(transfer_codes.is_transfer_code_active("Legacy123456"))
 
     async def test_expiration_skips_active_download(self):

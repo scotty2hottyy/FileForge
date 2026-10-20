@@ -9,6 +9,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import uuid
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -34,6 +35,7 @@ from transfer_store import (
     create_download_attempt,
     delete_transfer,
     discard_download_attempt,
+    get_job,
     get_transfer,
     mark_download_sent,
     receipt_state,
@@ -109,6 +111,20 @@ def protected_test(authorization: str | None = Header(default=None)):
     return {"status": "authorized"}
 
 
+@app.get("/jobs/{job_id}")
+def poll_job(job_id: str, _authorized: None = Depends(require_api_key)):
+    try:
+        parsed = uuid.UUID(job_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Job not found") from None
+    if parsed.version != 4 or str(parsed) != job_id:
+        raise HTTPException(status_code=404, detail="Job not found")
+    job = get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return job
+
+
 @app.post("/upload")
 async def upload_transfer(
     recipient_email: str = Form(...),
@@ -168,7 +184,7 @@ async def upload_transfer(
             sizes.append(size)
             file_info.append({"filename": filename, "size": size})
 
-        create_transfer(code, recipient_email, json.dumps(file_info))
+        job_id = create_transfer(code, recipient_email, json.dumps(file_info))
         metadata_created = True
         try:
             send_transfer_email(recipient_email, code, base_url=TRANSFER_PUBLIC_BASE_URL)
@@ -177,6 +193,8 @@ async def upload_transfer(
             raise HTTPException(status_code=502, detail="Unable to send transfer notification") from None
 
         return {
+            "job_id": job_id,
+            "status": "submitted",
             "code": code,
             "recipient_email": recipient_email,
             "file_count": len(files),

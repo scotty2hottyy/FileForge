@@ -1,4 +1,5 @@
 import sqlite3
+import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -31,13 +32,31 @@ def initialize_database():
                 expires_at TEXT NOT NULL,
                 file_info TEXT NOT NULL,
                 download_status TEXT NOT NULL DEFAULT 'pending',
-                last_sent_at TEXT
+                last_sent_at TEXT,
+                job_id TEXT
             )
             """
         )
         columns = {row["name"] for row in db.execute("PRAGMA table_info(transfers)")}
         if "last_sent_at" not in columns:
             db.execute("ALTER TABLE transfers ADD COLUMN last_sent_at TEXT")
+        if "job_id" not in columns:
+            db.execute("ALTER TABLE transfers ADD COLUMN job_id TEXT")
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS transfers_job_id ON transfers(job_id)")
+        # Backfill once in the same transaction as the schema migration. A
+        # restart preserves these IDs instead of deriving them from user data.
+        for row in db.execute("SELECT code FROM transfers WHERE job_id IS NULL").fetchall():
+            for _ in range(10):
+                try:
+                    db.execute(
+                        "UPDATE transfers SET job_id = ? WHERE code = ?",
+                        (str(uuid.uuid4()), row["code"]),
+                    )
+                    break
+                except sqlite3.IntegrityError:
+                    continue
+            else:
+                raise RuntimeError("Unable to generate a unique job ID")
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS download_attempts (
@@ -69,24 +88,51 @@ def initialize_database():
             db.execute("PRAGMA user_version = 1")
 
 
-def create_transfer(code: str, recipient_email: str, file_info: str):
+def create_transfer(code: str, recipient_email: str, file_info: str) -> str:
     uploaded_at = datetime.now(timezone.utc)
     expires_at = uploaded_at + TRANSFER_LIFETIME
     with get_connection() as db:
-        db.execute(
-            """
-            INSERT INTO transfers (
-                code, recipient_email, uploaded_at, expires_at, file_info, download_status
-            ) VALUES (?, ?, ?, ?, ?, 'pending')
-            """,
-            (code, recipient_email, uploaded_at.isoformat(), expires_at.isoformat(), file_info),
-        )
+        for _ in range(10):
+            job_id = str(uuid.uuid4())
+            try:
+                db.execute(
+                    """
+                    INSERT INTO transfers (
+                        code, recipient_email, uploaded_at, expires_at, file_info,
+                        download_status, job_id
+                    ) VALUES (?, ?, ?, ?, ?, 'pending', ?)
+                    """,
+                    (code, recipient_email, uploaded_at.isoformat(), expires_at.isoformat(), file_info, job_id),
+                )
+                return job_id
+            except sqlite3.IntegrityError:
+                if db.execute("SELECT 1 FROM transfers WHERE job_id = ?", (job_id,)).fetchone():
+                    continue
+                raise
+    raise RuntimeError("Unable to generate a unique job ID")
 
 
 def get_transfer(code: str):
     with get_connection() as db:
         row = db.execute("SELECT * FROM transfers WHERE code = ?", (code,)).fetchone()
     return dict(row) if row else None
+
+
+def get_job(job_id: str) -> dict | None:
+    with get_connection() as db:
+        row = db.execute(
+            "SELECT job_id, download_status FROM transfers WHERE job_id = ?",
+            (job_id,),
+        ).fetchone()
+    if row is None:
+        return None
+    status = {
+        "pending": "submitted",
+        "awaiting_receipt": "submitted",
+        "completed": "downloaded",
+        "expired": "expired",
+    }[row["download_status"]]
+    return {"job_id": row["job_id"], "status": status}
 
 
 def create_download_attempt(code: str, token_hash: str) -> None:

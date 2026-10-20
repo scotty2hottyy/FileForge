@@ -30,12 +30,18 @@ Successful response (`200 OK`):
 
 ```json
 {
+  "job_id": "example-job-id",
+  "status": "submitted",
   "code": "AbCd1234EfGh",
   "recipient_email": "person@example.com",
   "file_count": 2,
   "transfer_url": "https://fileforge.sonniersolution.com/transfer/AbCd1234EfGh"
 }
 ```
+
+The example `job_id` is a placeholder; the server returns a persistent UUID v4.
+Save `job_id` and poll `GET /jobs/{job_id}` for the app-visible status. See
+[job_response_example.md](job_response_example.md) for the full polling contract.
 
 The server emails that transfer URL to the recipient. The upload route always
 uses the documented host for its response and notification link.
