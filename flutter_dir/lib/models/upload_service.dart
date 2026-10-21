@@ -15,7 +15,9 @@ class TransferResult {
     required this.fileCount,
     required this.transferUrl,
     required this.files,
+    this.jobId,
   });
+  final String? jobId;
   final String code;
   final String recipientEmail;
   final int fileCount;
@@ -46,6 +48,7 @@ class TransferResult {
       throw const FormatException('Invalid transfer URL');
     }
     return TransferResult(
+      jobId: data['job_id'] is String ? data['job_id'] as String : null,
       code: data['code'] as String,
       recipientEmail: email,
       fileCount: files.length,
@@ -63,6 +66,30 @@ class UploadService {
   static final endpoint = Uri.https('fileforge.sonniersolution.com', '/upload');
   final http.Client Function() _clientFactory;
   final Duration timeout;
+
+  /// Returns `submitted`, `downloaded` or `expired`; null if it can't be determined.
+  Future<String?> fetchJobStatus({
+    required String jobId,
+    required String token,
+  }) async {
+    final client = _clientFactory();
+    try {
+      final response = await client
+          .get(
+            Uri.https(endpoint.host, '/jobs/${Uri.encodeComponent(jobId)}'),
+            headers: {'Authorization': 'Bearer ${token.trim()}'},
+          )
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200) return null;
+      final data = jsonDecode(response.body);
+      final status = data is Map ? data['status'] : null;
+      return status is String ? status : null;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close();
+    }
+  }
 
   Future<TransferResult> upload({
     required List<SelectedFileItem> files,

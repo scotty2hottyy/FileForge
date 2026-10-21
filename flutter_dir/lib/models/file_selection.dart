@@ -14,6 +14,49 @@ class FileSelectionController extends ChangeNotifier {
   String? _sessionToken;
   bool uploading = false;
   TransferResult? latestTransfer;
+  // One of the /jobs statuses: submitted, downloaded or expired.
+  String transferStatus = 'submitted';
+  Timer? _statusTimer;
+  bool _checkingStatus = false;
+  static const statusPollInterval = Duration(seconds: 15);
+
+  void _startStatusPolling() {
+    _statusTimer?.cancel();
+    _statusTimer = null;
+    final transfer = latestTransfer;
+    if (_disposed || transfer?.jobId == null) return;
+    _statusTimer = Timer.periodic(statusPollInterval, (_) => refreshStatus());
+  }
+
+  Future<void> refreshStatus() async {
+    final transfer = latestTransfer;
+    final token = _sessionToken;
+    final jobId = transfer?.jobId;
+    if (_disposed ||
+        _checkingStatus ||
+        transfer == null ||
+        jobId == null ||
+        token == null ||
+        transferStatus != 'submitted') {
+      return;
+    }
+    _checkingStatus = true;
+    try {
+      final status = await _uploadService.fetchJobStatus(
+        jobId: jobId,
+        token: token,
+      );
+      if (_disposed || !identical(transfer, latestTransfer)) return;
+      if (status == 'downloaded' || status == 'expired') {
+        transferStatus = status!;
+        _statusTimer?.cancel();
+        _statusTimer = null;
+        _notify();
+      }
+    } finally {
+      _checkingStatus = false;
+    }
+  }
 
   Future<bool> upload(Future<String?> Function() requestToken) async {
     if (busy || _disposed) return false;
@@ -47,6 +90,8 @@ class FileSelectionController extends ChangeNotifier {
       );
       if (_disposed) return false;
       latestTransfer = result;
+      transferStatus = 'submitted';
+      _startStatusPolling();
       // Prevent accidentally submitting the same selection again.
       _files.clear();
       return true;
@@ -183,6 +228,7 @@ class FileSelectionController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _statusTimer?.cancel();
     _sessionToken = null;
     recipientEmail.dispose();
     super.dispose();

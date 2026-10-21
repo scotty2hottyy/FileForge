@@ -4,6 +4,7 @@ class ShareDetailsPage extends StatelessWidget {
   const ShareDetailsPage({
     required this.onBack,
     this.transfer,
+    this.status = 'submitted',
     required this.onPreviewRetrieve,
     super.key,
   });
@@ -12,6 +13,7 @@ class ShareDetailsPage extends StatelessWidget {
   static const accessCode = '7f3a9c2e';
 
   final TransferResult? transfer;
+  final String status;
   final VoidCallback onBack;
   final VoidCallback onPreviewRetrieve;
 
@@ -72,10 +74,22 @@ class ShareDetailsPage extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 15),
-              const _StatusPill(
-                label: 'Waiting for retrieval',
-                color: AppColors.green,
-                icon: Icons.access_time_rounded,
+              _StatusPill(
+                label: switch (status) {
+                  'downloaded' => 'Downloaded by recipient',
+                  'expired' => 'Expired',
+                  _ => 'Waiting for retrieval',
+                },
+                color: switch (status) {
+                  'downloaded' => AppColors.blueLight,
+                  'expired' => AppColors.red,
+                  _ => AppColors.green,
+                },
+                icon: switch (status) {
+                  'downloaded' => Icons.check_circle_outline_rounded,
+                  'expired' => Icons.timer_off_outlined,
+                  _ => Icons.access_time_rounded,
+                },
               ),
               const SizedBox(height: 22),
               _SurfaceCard(
