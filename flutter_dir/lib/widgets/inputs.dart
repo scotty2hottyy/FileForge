@@ -1,44 +1,10 @@
 part of '../main.dart';
 
-class _LabeledInput extends StatelessWidget {
-  const _LabeledInput({
-    required this.label,
-    required this.value,
-    required this.icon,
-    this.trailing,
-  });
-
-  final String label;
-  final String value;
-  final IconData icon;
-  final IconData? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(color: AppColors.muted, fontSize: 10),
-        ),
-        const SizedBox(height: 6),
-        _OutlinedInput(value: value, icon: icon, trailing: trailing),
-      ],
-    );
-  }
-}
-
 class _OutlinedInput extends StatelessWidget {
-  const _OutlinedInput({
-    required this.value,
-    required this.icon,
-    this.trailing,
-  });
+  const _OutlinedInput({required this.value, required this.icon});
 
   final String value;
   final IconData icon;
-  final IconData? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -61,8 +27,6 @@ class _OutlinedInput extends StatelessWidget {
               style: const TextStyle(fontSize: 11),
             ),
           ),
-          if (trailing != null)
-            Icon(trailing, size: 15, color: AppColors.muted),
         ],
       ),
     );

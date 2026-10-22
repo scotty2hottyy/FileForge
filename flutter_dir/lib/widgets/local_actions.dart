@@ -72,7 +72,7 @@ class _DownloadLinkQrButtonState extends State<_DownloadLinkQrButton> {
 
   @override
   Widget build(BuildContext context) => _SecondaryButton(
-    label: 'Download Link QR',
+    label: 'Save QR',
     icon: Icons.qr_code_2_rounded,
     onPressed: _saving ? null : _save,
   );
@@ -90,7 +90,7 @@ void _showLearnMore(BuildContext context) {
           'Desktop users can also drag files onto Home.\n\n'
           'Selected files stay in this session until you clear them or close the app. '
           'Uploads require a development API key and email the recipient a download link. Sign-in and conversion are not connected yet. '
-          'Recent uploads are examples. Share details show the latest successful transfer, or example values before your first upload.',
+          'Recent uploads and share details show the latest successful transfer in this session.',
         ),
       ),
       actions: [

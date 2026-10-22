@@ -81,7 +81,7 @@ class UploadPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 13),
                   const Text(
-                    'Files will be stored until they are retrieved, then deleted.',
+                    'Files are removed after receipt confirmation or expire after 7 days.',
                     style: TextStyle(color: AppColors.muted, fontSize: 11),
                   ),
                   const SizedBox(height: 15),
@@ -114,7 +114,7 @@ class UploadPage extends StatelessWidget {
                     trailing: TextButton(
                       onPressed: onOpenDetails,
                       child: const Text(
-                        'View All',
+                        'View Details',
                         style: TextStyle(
                           color: AppColors.blueLight,
                           fontSize: 12,
@@ -123,7 +123,10 @@ class UploadPage extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  _RecentUploads(onOpenDetails: onOpenDetails),
+                  _RecentUploads(
+                    onOpenDetails: onOpenDetails,
+                    transfer: selection.latestTransfer,
+                  ),
                 ],
               ),
             ),
@@ -286,7 +289,9 @@ class _SelectedFileRow extends StatelessWidget {
 }
 
 class _RecentUploads extends StatelessWidget {
-  const _RecentUploads({required this.onOpenDetails});
+  const _RecentUploads({required this.onOpenDetails, this.transfer});
+
+  final TransferResult? transfer;
 
   final VoidCallback onOpenDetails;
 
@@ -301,28 +306,21 @@ class _RecentUploads extends StatelessWidget {
       child: Column(
         children: [
           const _UploadTableHeader(),
-          _UploadRow(
-            name: 'project_notes.pdf',
-            type: 'PDF',
-            size: '2.4 MB',
-            created: '2 hours ago',
-            onTap: onOpenDetails,
-          ),
-          _UploadRow(
-            name: 'image.png',
-            type: 'PNG',
-            size: '1.1 MB',
-            created: '3 hours ago',
-            onTap: onOpenDetails,
-          ),
-          _UploadRow(
-            name: 'data.csv',
-            type: 'CSV',
-            size: '856 KB',
-            created: '5 hours ago',
-            onTap: onOpenDetails,
-            last: true,
-          ),
+          if (transfer == null)
+            const Padding(
+              padding: EdgeInsets.all(20),
+              child: Text('No uploads in this session.'),
+            )
+          else
+            for (final file in transfer!.files)
+              _UploadRow(
+                name: file.name,
+                type: file.type,
+                size: file.size,
+                created: 'This session',
+                onTap: onOpenDetails,
+                last: true,
+              ),
         ],
       ),
     );
@@ -424,7 +422,7 @@ class _UploadRow extends StatelessWidget {
                     SizedBox(width: 5),
                     Flexible(
                       child: Text(
-                        'Waiting',
+                        'Uploaded',
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(color: AppColors.amber, fontSize: 10),
                       ),
