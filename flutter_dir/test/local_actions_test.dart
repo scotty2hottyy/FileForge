@@ -32,10 +32,26 @@ class SavePicker extends FilePickerPlatform {
   }
 }
 
+const testLink = 'https://fileforge.sonniersolution.com/transfer/AbCd1234EfGh';
+const testCode = 'AbCd1234EfGh';
+const testTransfer = TransferResult(
+  code: testCode,
+  recipientEmail: 'test@example.com',
+  fileCount: 1,
+  transferUrl: testLink,
+  files: [
+    SelectedFileItem(name: 'fixture.txt', bytes: 12, identity: 'fixture'),
+  ],
+);
+
 Future<void> details(WidgetTester tester) => tester.pumpWidget(
   MaterialApp(
     home: Scaffold(
-      body: ShareDetailsPage(onBack: () {}, onPreviewRetrieve: () {}),
+      body: ShareDetailsPage(
+        transfer: testTransfer,
+        onBack: () {},
+        onPreviewRetrieve: () {},
+      ),
     ),
   ),
 );
@@ -64,10 +80,9 @@ void main() {
     );
     await details(tester);
     for (final entry in {
-      'Copy Link': ShareDetailsPage.shareLink,
-      'Copy Code': ShareDetailsPage.accessCode,
-      'Copy Link & Code':
-          'Link: ${ShareDetailsPage.shareLink}\nAccess code: ${ShareDetailsPage.accessCode}',
+      'Copy Link': testLink,
+      'Copy Code': testCode,
+      'Copy Link & Code': 'Link: $testLink\nAccess code: $testCode',
     }.entries) {
       await tester.ensureVisible(find.text(entry.key));
       await tester.tap(find.text(entry.key));
@@ -91,9 +106,9 @@ void main() {
     addTearDown(() => FilePickerPlatform.instance = oldPicker);
     await details(tester);
     Future<void> save() async {
-      await tester.ensureVisible(find.text('Download Link QR'));
+      await tester.ensureVisible(find.text('Save QR'));
       await tester.runAsync(() async {
-        await tester.tap(find.text('Download Link QR'));
+        await tester.tap(find.text('Save QR'));
         // Let the engine finish PNG encoding outside the fake test clock.
         for (
           var i = 0;

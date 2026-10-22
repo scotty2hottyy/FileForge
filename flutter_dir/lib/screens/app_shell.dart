@@ -16,10 +16,7 @@ class AppShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final isStandalone = screen == AppScreen.retrieve;
     if (isStandalone) {
-      return RetrievePage(
-        onBack: () => onNavigate(AppScreen.upload),
-        onContinue: () => onNavigate(AppScreen.complete),
-      );
+      return RetrievePage(onBack: () => onNavigate(AppScreen.upload));
     }
 
     return LayoutBuilder(
@@ -226,8 +223,6 @@ class _CompactNavigation extends StatelessWidget {
     );
   }
 }
-
-void _doNothing() {}
 
 class _CompactNavItem extends StatelessWidget {
   const _CompactNavItem({
