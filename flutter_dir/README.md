@@ -42,10 +42,27 @@ A failed upload keeps the selected files for an explicit retry. Network failures
 and timeouts can leave the outcome uncertain; check the recipient inbox before
 retrying to avoid duplicate transfers. Successful uploads clear the selection.
 Only the latest successful transfer is retained for the current session; the
-existing Recent Uploads list is still demo content, not real file history.
+Recent Uploads list shows that transfer’s real files, not persistent file history.
 
 Android, iOS and desktop use native HTTP clients. Flutter web also requires the
 backend or reverse proxy to allow the app origin and the Authorization header
 through CORS. The checked-in FastAPI app does not configure CORS; cross-origin
 web uploads are blocked until deployment config permits them. No CORS or server
 configuration was changed by this frontend integration.
+
+
+## QR and transfer-code retrieval
+
+After upload, scan the QR displayed on Share Details with another device’s camera
+or QR reader to open the actual transfer URL. **Save QR** optionally exports a PNG.
+No in-app camera scanner or API key is needed for recipient retrieval.
+
+Choose **My Files → Retrieve a file**. Enter the sender's case-sensitive access
+code or paste the share link; either works alone. If both are entered, they must
+match. Continue checks the public transfer page and opens it in the browser.
+Invalid, expired, unavailable, network-failed and browser-launch-failed requests
+show feedback. The existing browser flow handles downloads and receipt confirmation.
+
+To test both paths with one file, use Download directly first; confirming receipt
+removes the transfer. Flutter web preflight requires deployment CORS permission
+for the app origin. Native mobile and desktop clients do not require CORS.

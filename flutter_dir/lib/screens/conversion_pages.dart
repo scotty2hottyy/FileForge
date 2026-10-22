@@ -41,7 +41,7 @@ class ConversionPage extends StatelessWidget {
                     const _StepLabel(number: '1.', label: 'Select File'),
                     const SizedBox(height: 7),
                     const _OutlinedInput(
-                      value: 'document.pdf',
+                      value: 'No file selected',
                       icon: Icons.attach_file_rounded,
                     ),
                     const SizedBox(height: 17),
@@ -51,7 +51,7 @@ class ConversionPage extends StatelessWidget {
                     const SizedBox(height: 17),
                     _PrimaryButton(
                       label: 'Convert',
-                      onPressed: onPreviewComplete,
+                      onPressed: null,
                       width: double.infinity,
                       height: 44,
                     ),
@@ -131,12 +131,12 @@ class CompletionPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 18),
                 const Text(
-                  'Conversion Complete!',
+                  'No converted files',
                   style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Your file has been converted successfully.',
+                  'File conversion is not available yet.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: AppColors.muted, fontSize: 12),
                 ),
@@ -170,12 +170,12 @@ class CompletionPage extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'document.docx',
+                              'No output available',
                               style: TextStyle(fontSize: 12),
                             ),
                             SizedBox(height: 4),
                             Text(
-                              '1.2 MB  ·  DOCX',
+                              'Convert a file when conversion becomes available.',
                               style: TextStyle(
                                 color: AppColors.muted,
                                 fontSize: 10,
@@ -186,7 +186,7 @@ class CompletionPage extends StatelessWidget {
                       ),
                       _PrimaryButton(
                         label: 'Download',
-                        onPressed: _doNothing,
+                        onPressed: null,
                         width: 104,
                         height: 36,
                       ),

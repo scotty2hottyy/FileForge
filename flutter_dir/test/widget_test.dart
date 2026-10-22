@@ -10,10 +10,11 @@ void main() {
 
     expect(find.text('Upload File'), findsOneWidget);
     expect(find.text('Recent Uploads'), findsOneWidget);
-    expect(find.text('project_notes.pdf'), findsOneWidget);
+    expect(find.text('project_notes.pdf'), findsNothing);
+    expect(find.text('No uploads in this session.'), findsOneWidget);
   });
 
-  testWidgets('conversion preview can show its static completion screen', (
+  testWidgets('conversion has no fake selected file or output', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const FileForgeApp());
@@ -21,10 +22,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('File Conversion'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Convert'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Conversion Complete!'), findsOneWidget);
-    expect(find.text('document.docx'), findsOneWidget);
+    expect(find.text('No file selected'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Convert'))
+          .onPressed,
+      isNull,
+    );
+    expect(find.text('document.docx'), findsNothing);
   });
 }

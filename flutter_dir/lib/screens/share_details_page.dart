@@ -8,17 +8,38 @@ class ShareDetailsPage extends StatelessWidget {
     super.key,
   });
 
-  static const shareLink = 'https://fileforge.app/r/7f3a9c2e';
-  static const accessCode = '7f3a9c2e';
-
   final TransferResult? transfer;
   final VoidCallback onBack;
   final VoidCallback onPreviewRetrieve;
 
   @override
   Widget build(BuildContext context) {
-    final link = transfer?.transferUrl ?? shareLink;
-    final code = transfer?.code ?? accessCode;
+    if (transfer == null) {
+      return _PageScroll(
+        child: _SurfaceCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'No transfers yet',
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Upload files to see their share link, access code and QR code here.',
+              ),
+              TextButton(onPressed: onBack, child: const Text('Upload files')),
+              TextButton(
+                onPressed: onPreviewRetrieve,
+                child: const Text('Retrieve a file'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final link = transfer!.transferUrl;
+    final code = transfer!.code;
     final first = transfer?.files.first;
     return _PageScroll(
       child: Center(
@@ -46,9 +67,7 @@ class ShareDetailsPage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          transfer == null
-                              ? 'project_notes.pdf'
-                              : transfer!.fileCount == 1
+                          transfer!.fileCount == 1
                               ? first!.name
                               : '${transfer!.fileCount} files',
                           style: TextStyle(
@@ -58,9 +77,7 @@ class ShareDetailsPage extends StatelessWidget {
                         ),
                         SizedBox(height: 5),
                         Text(
-                          transfer == null
-                              ? '2.4 MB  ·  PDF  ·  Uploaded 2 hours ago'
-                              : 'Sent to ${transfer!.recipientEmail}',
+                          'Sent to ${transfer!.recipientEmail}',
                           style: TextStyle(
                             color: AppColors.muted,
                             fontSize: 11,
@@ -73,7 +90,7 @@ class ShareDetailsPage extends StatelessWidget {
               ),
               const SizedBox(height: 15),
               const _StatusPill(
-                label: 'Waiting for retrieval',
+                label: 'Upload complete',
                 color: AppColors.green,
                 icon: Icons.access_time_rounded,
               ),
@@ -83,13 +100,34 @@ class ShareDetailsPage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'Share this download link with the recipient:',
+                      'Scan the QR code, copy the link, or use the access code:',
                       style: TextStyle(
                         fontWeight: FontWeight.w600,
                         fontSize: 12,
                       ),
                     ),
-                    const SizedBox(height: 13),
+                    const SizedBox(height: 16),
+                    Center(
+                      child: Semantics(
+                        label: 'Scan to open the transfer download page',
+                        child: QrImageView(
+                          data: link,
+                          version: QrVersions.auto,
+                          size: 248,
+                          padding: const EdgeInsets.all(24),
+                          backgroundColor: Colors.white,
+                          eyeStyle: const QrEyeStyle(
+                            eyeShape: QrEyeShape.square,
+                            color: Colors.black,
+                          ),
+                          dataModuleStyle: const QrDataModuleStyle(
+                            dataModuleShape: QrDataModuleShape.square,
+                            color: Colors.black,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
                     const Text(
                       'Share Link',
                       style: TextStyle(color: AppColors.muted, fontSize: 10),
@@ -106,7 +144,7 @@ class ShareDetailsPage extends StatelessWidget {
                     const SizedBox(height: 13),
                     const Text(
                       'Files are removed after download receipt is confirmed\n'
-                      '(or after 7 days if not accessed).',
+                      '(or expire 7 days after upload without confirmation).',
                       style: TextStyle(
                         color: AppColors.muted,
                         fontSize: 10,
@@ -155,15 +193,14 @@ class ShareDetailsPage extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 17),
-              if (transfer == null)
-                TextButton.icon(
-                  onPressed: onPreviewRetrieve,
-                  icon: const Icon(Icons.open_in_new, size: 14),
-                  label: const Text('Preview recipient retrieval screen'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.blueLight,
-                  ),
+              TextButton.icon(
+                onPressed: onPreviewRetrieve,
+                icon: const Icon(Icons.open_in_new, size: 14),
+                label: const Text('Retrieve a file'),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.blueLight,
                 ),
+              ),
             ],
           ),
         ),

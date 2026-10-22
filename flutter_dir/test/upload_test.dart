@@ -491,7 +491,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('real.txt'), findsOneWidget);
       expect(find.text(testUrl), findsOneWidget);
-      expect(find.text(ShareDetailsPage.shareLink), findsNothing);
+      expect(find.text('https://fileforge.app/r/7f3a9c2e'), findsNothing);
       await tester.ensureVisible(find.text('Copy Link'));
       await tester.tap(find.text('Copy Link'));
       await tester.pumpAndSettle();
