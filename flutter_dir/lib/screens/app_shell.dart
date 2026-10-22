@@ -68,6 +68,7 @@ class AppShell extends StatelessWidget {
           listenable: selection,
           builder: (context, _) => ShareDetailsPage(
             transfer: selection.latestTransfer,
+            status: selection.transferStatus,
             onBack: () => onNavigate(AppScreen.upload),
             onPreviewRetrieve: () => onNavigate(AppScreen.retrieve),
           ),
