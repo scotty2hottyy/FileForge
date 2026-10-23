@@ -1,34 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_dir/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('app opens directly to the empty upload selection', (
-    WidgetTester tester,
-  ) async {
-    await tester.pumpWidget(const FileForgeApp());
-
-    expect(find.text('Upload File'), findsOneWidget);
-    expect(find.text('Recent Uploads'), findsOneWidget);
-    expect(find.text('project_notes.pdf'), findsNothing);
-    expect(find.text('No uploads in this session.'), findsOneWidget);
-  });
-
-  testWidgets('conversion has no fake selected file or output', (
-    WidgetTester tester,
-  ) async {
-    await tester.pumpWidget(const FileForgeApp());
-    await tester.tap(find.text('Convert').first);
-    await tester.pumpAndSettle();
-
-    expect(find.text('File Conversion'), findsOneWidget);
-    expect(find.text('No file selected'), findsOneWidget);
-    expect(
-      tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Convert'))
-          .onPressed,
-      isNull,
-    );
-    expect(find.text('document.docx'), findsNothing);
-  });
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets(
+    'Home contains upload and receive without placeholder navigation',
+    (tester) async {
+      await tester.pumpWidget(const FileForgeApp());
+      await tester.pumpAndSettle();
+      expect(find.text('Upload File'), findsOneWidget);
+      expect(find.text('Receive Files'), findsOneWidget);
+      expect(find.text('Recent Uploads'), findsNothing);
+      expect(find.text('Settings'), findsNothing);
+      expect(find.text('Convert'), findsNothing);
+      expect(find.byIcon(Icons.person_rounded), findsNothing);
+      await tester.tap(find.text('My Files'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('No transfers yet.'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Upload File'), findsOneWidget);
+    },
+  );
 }

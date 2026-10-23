@@ -109,9 +109,8 @@ void main() {
           ),
         ),
       );
-      expect(find.text('actual.txt'), findsOneWidget);
-      expect(find.text('123 B'), findsOneWidget);
-      expect(find.text('project_notes.pdf'), findsNothing);
+      expect(find.text('Receive Files'), findsOneWidget);
+      expect(find.text('Recent Uploads'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'package:url_launcher/url_launcher.dart';
 
 import 'dart:convert';
@@ -20,7 +22,9 @@ part 'screens/app_shell.dart';
 part 'screens/upload_page.dart';
 part 'screens/share_details_page.dart';
 part 'screens/retrieve_page.dart';
-part 'screens/conversion_pages.dart';
+part 'screens/history_page.dart';
+part 'widgets/receive_files_form.dart';
+part 'models/transfer_history.dart';
 part 'models/selected_file_item.dart';
 part 'models/file_selection.dart';
 part 'models/upload_service.dart';
@@ -38,7 +42,7 @@ void main() {
   runApp(const FileForgeApp());
 }
 
-enum AppScreen { landing, upload, details, retrieve, convert, complete }
+enum AppScreen { landing, upload, history, details, retrieve }
 
 abstract final class AppColors {
   static const background = Color(0xFF081321);
@@ -55,24 +59,47 @@ abstract final class AppColors {
 }
 
 class FileForgeApp extends StatefulWidget {
-  const FileForgeApp({super.key});
+  const FileForgeApp({super.key, this.selection});
+  final FileSelectionController? selection;
 
   @override
   State<FileForgeApp> createState() => _FileForgeAppState();
 }
 
 class _FileForgeAppState extends State<FileForgeApp> {
-  AppScreen _screen = AppScreen.upload;
+  final _navigator = GlobalKey<NavigatorState>();
+  late final FileSelectionController _selection;
 
-  final _selection = FileSelectionController();
+  @override
+  void initState() {
+    super.initState();
+    _selection = widget.selection ?? FileSelectionController();
+    unawaited(_selection.restoreHistory());
+  }
 
   @override
   void dispose() {
-    _selection.dispose();
+    if (widget.selection == null) _selection.dispose();
     super.dispose();
   }
 
-  void _show(AppScreen screen) => setState(() => _screen = screen);
+  void _show(AppScreen screen, {TransferHistoryEntry? entry}) {
+    if (screen == AppScreen.upload) {
+      _navigator.currentState!.popUntil((route) => route.isFirst);
+    } else {
+      _navigator.currentState!.pushNamed(screen.name, arguments: entry);
+    }
+  }
+
+  Widget _screen(AppScreen screen, [TransferHistoryEntry? entry]) => AppShell(
+    screen: screen,
+    selection: _selection,
+    detailEntry: entry,
+    onNavigate: (target) {
+      if (target != screen) _show(target);
+    },
+    onOpenTransfer: (entry) => _show(AppScreen.details, entry: entry),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -90,9 +117,15 @@ class _FileForgeAppState extends State<FileForgeApp> {
         fontFamily: 'Roboto',
         useMaterial3: true,
       ),
-      home: _screen == AppScreen.landing
-          ? LandingPage(onGetStarted: () => _show(AppScreen.upload))
-          : AppShell(screen: _screen, onNavigate: _show, selection: _selection),
+      navigatorKey: _navigator,
+      home: _screen(AppScreen.upload),
+      onGenerateRoute: (settings) => MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => _screen(
+          AppScreen.values.byName(settings.name!),
+          settings.arguments as TransferHistoryEntry?,
+        ),
+      ),
     );
   }
 }

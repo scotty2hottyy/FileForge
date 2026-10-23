@@ -38,13 +38,11 @@ class _SecondaryButton extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.onPressed,
-    this.color = AppColors.text,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback? onPressed;
-  final Color color;
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +51,7 @@ class _SecondaryButton extends StatelessWidget {
       icon: Icon(icon, size: 15),
       label: Text(label, style: const TextStyle(fontSize: 10)),
       style: OutlinedButton.styleFrom(
-        foregroundColor: color,
+        foregroundColor: AppColors.text,
         side: const BorderSide(color: AppColors.border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),

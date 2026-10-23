@@ -1,12 +1,16 @@
 part of '../main.dart';
 
-Future<String?> _requestUploadToken(BuildContext context) => showDialog<String>(
+Future<String?> _requestUploadToken(
+  BuildContext context, {
+  bool forStatus = false,
+}) => showDialog<String>(
   context: context,
-  builder: (_) => const _UploadCredentialsDialog(),
+  builder: (_) => _UploadCredentialsDialog(forStatus: forStatus),
 );
 
 class _UploadCredentialsDialog extends StatefulWidget {
-  const _UploadCredentialsDialog();
+  const _UploadCredentialsDialog({this.forStatus = false});
+  final bool forStatus;
   @override
   State<_UploadCredentialsDialog> createState() =>
       _UploadCredentialsDialogState();
@@ -33,7 +37,9 @@ class _UploadCredentialsDialogState extends State<_UploadCredentialsDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Authorize upload'),
+    title: Text(
+      widget.forStatus ? 'Authorize status refresh' : 'Authorize upload',
+    ),
     content: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -60,7 +66,10 @@ class _UploadCredentialsDialogState extends State<_UploadCredentialsDialog> {
         onPressed: () => Navigator.pop(context),
         child: const Text('Cancel'),
       ),
-      TextButton(onPressed: _submit, child: const Text('Upload')),
+      TextButton(
+        onPressed: _submit,
+        child: Text(widget.forStatus ? 'Refresh' : 'Upload'),
+      ),
     ],
   );
 }

@@ -93,9 +93,9 @@ class ShareDetailsPage extends StatelessWidget {
               const SizedBox(height: 15),
               _StatusPill(
                 label: switch (status) {
-                  'downloaded' => 'Downloaded by recipient',
+                  'downloaded' => 'Received (confirmed)',
                   'expired' => 'Expired',
-                  _ => 'Waiting for retrieval',
+                  _ => 'Awaiting receipt',
                 },
                 color: switch (status) {
                   'downloaded' => AppColors.blueLight,
@@ -194,12 +194,6 @@ class ShareDetailsPage extends StatelessWidget {
                             context,
                             'Link: $link\nAccess code: $code',
                           ),
-                        ),
-                        _SecondaryButton(
-                          label: 'Delete File',
-                          icon: Icons.delete_outline,
-                          color: AppColors.red,
-                          onPressed: () {},
                         ),
                       ],
                     ),

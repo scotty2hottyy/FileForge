@@ -131,11 +131,6 @@ class _LandingHeader extends StatelessWidget {
       children: [
         const BrandMark(),
         const Spacer(),
-        TextButton(
-          onPressed: () {},
-          child: const Text('Sign In', style: TextStyle(fontSize: 12)),
-        ),
-        const SizedBox(width: 14),
         _PrimaryButton(
           label: 'Get Started',
           onPressed: onGetStarted,

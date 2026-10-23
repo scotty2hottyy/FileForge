@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_dir/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const testToken = 'unit-test-token-not-a-real-credential';
 const testEmail = 'recipient@example.com';
@@ -68,6 +69,8 @@ SelectedFileItem selected(String name, String content) => SelectedFileItem(
 );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   test('dropped files retain a readable stream for multipart upload', () async {
     final client = RecordingClient((request) async {
       expect(
@@ -464,7 +467,7 @@ void main() {
           ),
         ),
       );
-      await tester.enterText(find.byType(TextField), testEmail);
+      await tester.enterText(find.byType(TextField).first, testEmail);
       await tester.ensureVisible(find.text('Upload 1 File'));
       await tester.tap(find.text('Upload 1 File'));
       await tester.pumpAndSettle();

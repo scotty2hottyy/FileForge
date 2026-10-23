@@ -90,7 +90,7 @@ void _showLearnMore(BuildContext context) {
           'Desktop users can also drag files onto Home.\n\n'
           'Selected files stay in this session until you clear them or close the app. '
           'Uploads require a development API key and email the recipient a download link. Sign-in and conversion are not connected yet. '
-          'Recent uploads and share details show the latest successful transfer in this session.',
+          'My Files saves recent transfers on this device. Receive Files on Home opens a transfer using its access code.',
         ),
       ),
       actions: [
@@ -99,69 +99,6 @@ void _showLearnMore(BuildContext context) {
           child: const Text('Close'),
         ),
       ],
-    ),
-  );
-}
-
-void _showLocalSettings(
-  BuildContext context,
-  FileSelectionController selection,
-) {
-  showDialog<void>(
-    context: context,
-    builder: (dialogContext) => ListenableBuilder(
-      listenable: selection,
-      builder: (context, _) => AlertDialog(
-        title: const Text('Settings'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('${selection.files.length} selected files'),
-            const SizedBox(height: 12),
-            const Text(
-              'Selections are stored only for this session. Clearing the list does not delete files from your device.',
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Close'),
-          ),
-          TextButton(
-            onPressed: selection.files.isEmpty || selection.busy
-                ? null
-                : () async {
-                    final confirmed = await showDialog<bool>(
-                      context: dialogContext,
-                      builder: (confirmContext) => AlertDialog(
-                        title: const Text('Clear selected files?'),
-                        content: const Text(
-                          'This only clears your selection. Your original files will remain on your device.',
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () =>
-                                Navigator.pop(confirmContext, false),
-                            child: const Text('Cancel'),
-                          ),
-                          TextButton(
-                            onPressed: () =>
-                                Navigator.pop(confirmContext, true),
-                            child: const Text('Clear'),
-                          ),
-                        ],
-                      ),
-                    );
-                    if (confirmed == true && dialogContext.mounted) {
-                      selection.clear();
-                    }
-                  },
-            child: const Text('Clear selected files'),
-          ),
-        ],
-      ),
     ),
   );
 }

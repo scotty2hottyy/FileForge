@@ -2,13 +2,17 @@ part of '../main.dart';
 
 class UploadPage extends StatelessWidget {
   const UploadPage({
-    required this.onOpenDetails,
+    this.onOpenRetrieve,
     required this.selection,
     this.onUploaded,
+    this.retrievalService,
+    this.openBrowser,
     super.key,
   });
 
-  final VoidCallback onOpenDetails;
+  final RetrievalService? retrievalService;
+  final Future<bool> Function(Uri)? openBrowser;
+  final VoidCallback? onOpenRetrieve;
   final VoidCallback? onUploaded;
   final FileSelectionController selection;
 
@@ -109,23 +113,40 @@ class UploadPage extends StatelessWidget {
                     const LinearProgressIndicator(),
                   ],
                   const SizedBox(height: 27),
-                  _SectionHeading(
-                    title: 'Recent Uploads',
-                    trailing: TextButton(
-                      onPressed: onOpenDetails,
-                      child: const Text(
-                        'View Details',
-                        style: TextStyle(
-                          color: AppColors.blueLight,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
+                  const _SectionHeading(
+                    title: 'Receive Files',
+                    trailing: SizedBox.shrink(),
                   ),
                   const SizedBox(height: 8),
-                  _RecentUploads(
-                    onOpenDetails: onOpenDetails,
-                    transfer: selection.latestTransfer,
+                  _SurfaceCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text(
+                          'Enter the access code shared with you.',
+                          style: TextStyle(color: AppColors.muted),
+                        ),
+                        const SizedBox(height: 12),
+                        ReceiveFilesForm(
+                          showLink: false,
+                          service: retrievalService,
+                          openBrowser: openBrowser,
+                        ),
+                        TextButton(
+                          onPressed:
+                              onOpenRetrieve ??
+                              () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (routeContext) => RetrievePage(
+                                    onBack: () =>
+                                        Navigator.of(routeContext).pop(),
+                                  ),
+                                ),
+                              ),
+                          child: const Text('Use a share link'),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -283,158 +304,6 @@ class _SelectedFileRow extends StatelessWidget {
             tooltip: 'Remove file',
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _RecentUploads extends StatelessWidget {
-  const _RecentUploads({required this.onOpenDetails, this.transfer});
-
-  final TransferResult? transfer;
-
-  final VoidCallback onOpenDetails;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        children: [
-          const _UploadTableHeader(),
-          if (transfer == null)
-            const Padding(
-              padding: EdgeInsets.all(20),
-              child: Text('No uploads in this session.'),
-            )
-          else
-            for (final file in transfer!.files)
-              _UploadRow(
-                name: file.name,
-                type: file.type,
-                size: file.size,
-                created: 'This session',
-                onTap: onOpenDetails,
-                last: true,
-              ),
-        ],
-      ),
-    );
-  }
-}
-
-class _UploadTableHeader extends StatelessWidget {
-  const _UploadTableHeader();
-
-  @override
-  Widget build(BuildContext context) => const Padding(
-    padding: EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-    child: Row(
-      children: [
-        Expanded(flex: 4, child: _TableLabel('File Name')),
-        Expanded(flex: 2, child: _TableLabel('Type')),
-        Expanded(flex: 2, child: _TableLabel('Size')),
-        Expanded(flex: 3, child: _TableLabel('Created')),
-        Expanded(flex: 2, child: _TableLabel('Status')),
-      ],
-    ),
-  );
-}
-
-class _TableLabel extends StatelessWidget {
-  const _TableLabel(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    label,
-    overflow: TextOverflow.ellipsis,
-    style: const TextStyle(
-      color: AppColors.muted,
-      fontSize: 10,
-      fontWeight: FontWeight.w500,
-    ),
-  );
-}
-
-class _UploadRow extends StatelessWidget {
-  const _UploadRow({
-    required this.name,
-    required this.type,
-    required this.size,
-    required this.created,
-    required this.onTap,
-    this.last = false,
-  });
-
-  final String name;
-  final String type;
-  final String size;
-  final String created;
-  final VoidCallback onTap;
-  final bool last;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 47),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          decoration: BoxDecoration(
-            border: Border(
-              top: BorderSide(color: AppColors.border.withValues(alpha: 0.7)),
-            ),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                flex: 4,
-                child: Row(
-                  children: [
-                    FileTypeIcon(type: type, compact: true),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        name,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(flex: 2, child: _TableLabel(type)),
-              Expanded(flex: 2, child: _TableLabel(size)),
-              Expanded(flex: 3, child: _TableLabel(created)),
-              const Expanded(
-                flex: 2,
-                child: Row(
-                  children: [
-                    Icon(Icons.circle, size: 7, color: AppColors.amber),
-                    SizedBox(width: 5),
-                    Flexible(
-                      child: Text(
-                        'Uploaded',
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: AppColors.amber, fontSize: 10),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (!last)
-                const Icon(Icons.more_horiz, size: 17, color: AppColors.muted),
-            ],
-          ),
-        ),
       ),
     );
   }
