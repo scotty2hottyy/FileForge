@@ -24,6 +24,7 @@ import cleanup_expired
 import transfer_codes
 import transfer_store
 import upload_limits
+from rate_limiter import RateLimit, RateLimiter
 
 
 async def run_sync_inline(func, *args, **kwargs):
@@ -47,16 +48,18 @@ def multipart(fields=(), files=()):
     return b"".join(parts), boundary
 
 
-async def request_upload(fields=(), files=(), authorization="Bearer test-key", suppress_server_exception=False):
+async def request_upload(fields=(), files=(), authorization="Bearer test-key", suppress_server_exception=False,
+                         client_ip="test", extra_headers=()):
     body, boundary = multipart(fields, files)
     headers = [(b"content-type", f"multipart/form-data; boundary={boundary}".encode())]
     if authorization is not None:
         headers.append((b"authorization", authorization.encode()))
+    headers.extend(extra_headers)
     scope = {
         "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
         "method": "POST", "scheme": "https", "path": "/upload",
         "raw_path": b"/upload", "query_string": b"", "root_path": "",
-        "headers": headers, "client": ("test", 1234), "server": ("test", 443),
+        "headers": headers, "client": (client_ip, 1234), "server": ("test", 443),
     }
     messages = []
     received = False
@@ -81,12 +84,13 @@ async def request_upload(fields=(), files=(), authorization="Bearer test-key", s
     return status, json.loads(payload)
 
 
-async def request_public_get(path, method="GET", send_hook=None, headers=(), extensions=None, body=b"", suppress_server_exception=False):
+async def request_public_get(path, method="GET", send_hook=None, headers=(), extensions=None, body=b"",
+                             suppress_server_exception=False, client_ip="test"):
     scope = {
         "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
         "http_version": "1.1", "method": method, "scheme": "https",
         "path": path, "raw_path": path.encode(), "query_string": b"",
-        "root_path": "", "headers": list(headers), "client": ("test", 1234),
+        "root_path": "", "headers": list(headers), "client": (client_ip, 1234),
         "server": ("test", 443),
     }
     if extensions is not None:
@@ -122,9 +126,9 @@ async def acknowledge(code, token, suppress_server_exception=False):
     )
 
 
-async def poll_job(job_id, authorization="Bearer test-key"):
+async def poll_job(job_id, authorization="Bearer test-key", client_ip="test"):
     headers = [] if authorization is None else [(b"authorization", authorization.encode())]
-    status, _, body = await request_public_get(f"/jobs/{job_id}", headers=headers)
+    status, _, body = await request_public_get(f"/jobs/{job_id}", headers=headers, client_ip=client_ip)
     return status, json.loads(body)
 
 
@@ -136,6 +140,7 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(file_storage, "STORAGE_ROOT", root / "transfers"))
         self.enterContext(patch.object(transfer_store, "DB_PATH", root / "fileforge.db"))
         self.enterContext(patch.object(main, "API_KEY", "test-key"))
+        main.RATE_LIMITER.clear()
         self.email = self.enterContext(patch.object(main, "send_transfer_email"))
         # The local Python 3.14 AnyIO worker stalls even for GET /health.
         self.enterContext(patch.object(anyio.to_thread, "run_sync", run_sync_inline))
@@ -749,6 +754,71 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
                 [("recipient_email", "person@example.com")], [("one.txt", b"first")]
             )
         self.assertEqual((status, result), (500, {"detail": "Internal server error"}))
+
+    async def test_upload_rate_limit_is_per_peer_and_keeps_api_auth(self):
+        self.enterContext(patch.dict(main.RATE_LIMITS, {"uploads": RateLimit(1, 60)}))
+        fields = [("recipient_email", "person@example.com")]
+        files = [("one.txt", b"first")]
+        self.assertEqual((await request_upload(fields, files, client_ip="192.0.2.1"))[0], 200)
+        status, result = await request_upload(fields, files, client_ip="192.0.2.1")
+        self.assertEqual((status, result), (429, {"detail": "Too many requests"}))
+        self.assertEqual((await request_upload(
+            fields, files, authorization="Bearer wrong", client_ip="192.0.2.1"
+        ))[0], 401)
+        self.assertEqual((await request_upload(fields, files, client_ip="192.0.2.2"))[0], 200)
+
+    async def test_transfer_rate_limit_covers_page_and_download_and_ignores_forwarding_headers(self):
+        self.enterContext(patch.dict(main.RATE_LIMITS, {"transfers": RateLimit(2, 60)}))
+        status, _, _ = await request_public_get("/transfer/NotARealCode", client_ip="192.0.2.10")
+        self.assertEqual(status, 404)
+        status, _, _ = await request_public_get(
+            "/download/NotARealCode", client_ip="192.0.2.10",
+            headers=[(b"x-forwarded-for", b"198.51.100.9"), (b"cf-connecting-ip", b"198.51.100.9")],
+        )
+        self.assertEqual(status, 404)
+        status, headers, body = await request_public_get("/transfer/NotARealCode", client_ip="192.0.2.10")
+        self.assertEqual(status, 429)
+        self.assertEqual(json.loads(body), {"detail": "Too many requests"})
+        self.assertEqual(headers["retry-after"], "60")
+        self.assertEqual(
+            (await request_public_get("/transfer/NotARealCode", client_ip="192.0.2.11"))[0], 404
+        )
+
+    async def test_receipt_and_authenticated_job_polling_are_rate_limited(self):
+        self.enterContext(patch.dict(main.RATE_LIMITS, {
+            "receipts": RateLimit(1, 60), "jobs": RateLimit(1, 60),
+        }))
+        _, uploaded = await request_upload(
+            [("recipient_email", "person@example.com")], [("one.txt", b"first")]
+        )
+        receipt_path = f"/download/{uploaded['code']}/receipt"
+        receipt_headers = [(b"content-type", b"application/json")]
+        invalid_receipt = json.dumps({"token": "x" * 43}).encode()
+        self.assertEqual((await request_public_get(
+            receipt_path, method="POST", headers=receipt_headers, body=invalid_receipt,
+            client_ip="192.0.2.20",
+        ))[0], 404)
+        self.assertEqual((await request_public_get(
+            receipt_path, method="POST", headers=receipt_headers, body=invalid_receipt,
+            client_ip="192.0.2.20",
+        ))[0], 429)
+        self.assertEqual((await poll_job(uploaded["job_id"], client_ip="192.0.2.21"))[0], 200)
+        status, result = await poll_job(uploaded["job_id"], client_ip="192.0.2.21")
+        self.assertEqual((status, result), (429, {"detail": "Too many requests"}))
+        self.assertEqual((await poll_job(uploaded["job_id"], client_ip="192.0.2.22"))[0], 200)
+
+    def test_rate_limiter_expires_entries_and_stays_bounded(self):
+        now = [0.0]
+        limiter = RateLimiter(max_entries=2, clock=lambda: now[0])
+        limit = RateLimit(1, 10)
+        self.assertIsNone(limiter.check("one", limit))
+        self.assertIsNotNone(limiter.check("one", limit))
+        self.assertIsNone(limiter.check("two", limit))
+        self.assertIsNone(limiter.check("three", limit))
+        self.assertEqual(limiter.entry_count, 2)
+        now[0] = 11.0
+        self.assertIsNone(limiter.check("four", limit))
+        self.assertEqual(limiter.entry_count, 1)
 
     async def test_storage_write_and_database_insert_failures_roll_back(self):
         real_open = Path.open

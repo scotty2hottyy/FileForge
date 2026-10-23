@@ -14,7 +14,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 from starlette.responses import Response
@@ -40,6 +40,7 @@ from transfer_store import (
     mark_download_sent,
     receipt_state,
 )
+from rate_limiter import RateLimit, RateLimiter
 from upload_limits import validate_file_size, validate_transfer_size
 
 # The server is also run from server/; the existing mail module lives at the repo root.
@@ -53,6 +54,34 @@ API_KEY = os.environ.get("FILEFORGE_API_KEY")
 TRANSFER_CODE_PATTERN = re.compile(r"^[A-Za-z0-9]{8,64}$")
 TRANSFER_PUBLIC_BASE_URL = "https://fileforge.sonniersolution.com"
 UPLOAD_CHUNK_SIZE = 1024 * 1024
+
+
+def _rate_limit_from_env(prefix: str, requests: int, window_seconds: int) -> RateLimit:
+    try:
+        configured_requests = int(os.environ.get(f"FILEFORGE_{prefix}_RATE_LIMIT", requests))
+        configured_window = int(os.environ.get(f"FILEFORGE_{prefix}_RATE_WINDOW_SECONDS", window_seconds))
+    except (TypeError, ValueError):
+        configured_requests, configured_window = requests, window_seconds
+    if configured_requests <= 0:
+        configured_requests = requests
+    if configured_window <= 0:
+        configured_window = window_seconds
+    return RateLimit(max(1, min(configured_requests, 1_000_000)), max(1, min(configured_window, 86_400)))
+
+
+try:
+    _rate_limit_max_entries = int(os.environ.get("FILEFORGE_RATE_LIMIT_MAX_ENTRIES", "10000"))
+except ValueError:
+    _rate_limit_max_entries = 10_000
+if _rate_limit_max_entries <= 0:
+    _rate_limit_max_entries = 10_000
+RATE_LIMITER = RateLimiter(max_entries=max(1, min(_rate_limit_max_entries, 100_000)))
+RATE_LIMITS = {
+    "uploads": _rate_limit_from_env("UPLOAD", 10, 600),
+    "transfers": _rate_limit_from_env("TRANSFER", 60, 60),
+    "receipts": _rate_limit_from_env("RECEIPT", 30, 60),
+    "jobs": _rate_limit_from_env("JOB", 120, 60),
+}
 
 
 class SafeErrorsMiddleware:
@@ -105,6 +134,33 @@ def require_api_key(authorization: str | None = Header(default=None)) -> None:
         raise HTTPException(status_code=401, detail="Unauthorized")
 
 
+def _client_ip(request: Request) -> str:
+    """Use the socket peer only; forwarding headers are untrusted in this app."""
+    if request.client is None or not request.client.host:
+        return "unknown"
+    return request.client.host
+
+
+def rate_limit(surface: str):
+    def enforce(request: Request) -> None:
+        key = f"{surface}:{_client_ip(request)}"
+        retry_after = RATE_LIMITER.check(key, RATE_LIMITS[surface])
+        if retry_after is not None:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many requests",
+                headers={"Retry-After": str(retry_after)},
+            )
+
+    return enforce
+
+
+limit_uploads = rate_limit("uploads")
+limit_transfers = rate_limit("transfers")
+limit_receipts = rate_limit("receipts")
+limit_jobs = rate_limit("jobs")
+
+
 @app.get("/protected-test")
 def protected_test(authorization: str | None = Header(default=None)):
     require_api_key(authorization)
@@ -112,7 +168,11 @@ def protected_test(authorization: str | None = Header(default=None)):
 
 
 @app.get("/jobs/{job_id}")
-def poll_job(job_id: str, _authorized: None = Depends(require_api_key)):
+def poll_job(
+    job_id: str,
+    _authorized: None = Depends(require_api_key),
+    _rate_limited: None = Depends(limit_jobs),
+):
     try:
         parsed = uuid.UUID(job_id)
     except ValueError:
@@ -130,6 +190,7 @@ async def upload_transfer(
     recipient_email: str = Form(...),
     files: list[UploadFile] = File(...),
     _authorized: None = Depends(require_api_key),
+    _rate_limited: None = Depends(limit_uploads),
 ):
     recipient_email = recipient_email.strip()
     if not recipient_email:
@@ -324,7 +385,7 @@ class DownloadResponse(Response):
 
 
 @app.get("/transfer/{code}", response_class=HTMLResponse)
-def transfer_page(code: str):
+def transfer_page(code: str, _rate_limited: None = Depends(limit_transfers)):
     _, files = validate_transfer(code)
 
     if len(files) == 1:
@@ -457,7 +518,7 @@ def transfer_page(code: str):
 
 
 @app.get("/download/{code}")
-def download_transfer(code: str):
+def download_transfer(code: str, _rate_limited: None = Depends(limit_transfers)):
     validate_transfer(code)
     try:
         directory_fd = acquire_transfer_lock(code)
@@ -489,7 +550,11 @@ class ReceiptAcknowledgment(BaseModel):
 
 
 @app.post("/download/{code}/receipt")
-def acknowledge_receipt(code: str, acknowledgment: ReceiptAcknowledgment):
+def acknowledge_receipt(
+    code: str,
+    acknowledgment: ReceiptAcknowledgment,
+    _rate_limited: None = Depends(limit_receipts),
+):
     validate_transfer(code)
     try:
         directory_fd = acquire_transfer_lock(code)
