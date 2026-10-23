@@ -99,7 +99,16 @@ class UploadPage extends StatelessWidget {
                             final uploaded = await selection.upload(
                               () => _requestUploadToken(context),
                             );
-                            if (uploaded && context.mounted) onUploaded?.call();
+                            if (!context.mounted) return;
+                            _showUploadResultMessage(
+                              context,
+                              success: uploaded,
+                              message: uploaded
+                                  ? 'Upload successful!'
+                                  : selection.error ??
+                                        'Upload failed. Please try again.',
+                            );
+                            if (uploaded) onUploaded?.call();
                           },
                     width: double.infinity,
                     height: 44,
@@ -135,6 +144,33 @@ class UploadPage extends StatelessWidget {
       },
     );
   }
+}
+
+void _showUploadResultMessage(
+  BuildContext context, {
+  required bool success,
+  required String message,
+}) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        backgroundColor: success ? AppColors.green : AppColors.red,
+        content: Row(
+          children: [
+            Icon(
+              success ? Icons.check_circle_outline : Icons.error_outline,
+              color: Colors.white,
+              size: 18,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(message, style: const TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
+      ),
+    );
 }
 
 class _DashedDropZone extends StatefulWidget {
