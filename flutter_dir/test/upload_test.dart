@@ -502,4 +502,56 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('upload failure surfaces an error snack bar and keeps the files', (
+    tester,
+  ) async {
+    final client = RecordingClient(
+      (_) async => response(jsonEncode({'detail': 'Server exploded'}), 500),
+    );
+    final selection = FileSelectionController(
+      picker: () async => [
+        TransferFile('real.txt', utf8.encode('file payload')),
+      ],
+      uploadService: UploadService(clientFactory: () => client),
+    );
+    addTearDown(selection.dispose);
+    await selection.pickFiles();
+    var screen = AppScreen.upload;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, setState) => AppShell(
+            screen: screen,
+            selection: selection,
+            onNavigate: (next) => setState(() => screen = next),
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(RecipientEmailInput),
+        matching: find.byType(TextField),
+      ),
+      testEmail,
+    );
+    await tester.ensureVisible(find.text('Upload 1 File'));
+    await tester.tap(find.text('Upload 1 File'));
+    await tester.pumpAndSettle();
+    final tokenField = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(tokenField, testToken);
+    await tester.tap(find.widgetWithText(TextButton, 'Upload'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Upload failed (HTTP 500): Server exploded'),
+      findsWidgets,
+    );
+    expect(find.text('real.txt'), findsOneWidget);
+    expect(screen, AppScreen.upload);
+    expect(tester.takeException(), isNull);
+  });
 }
