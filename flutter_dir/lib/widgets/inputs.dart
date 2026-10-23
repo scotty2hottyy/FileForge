@@ -60,8 +60,8 @@ class RecipientEmailInput extends StatelessWidget {
         style: const TextStyle(fontSize: 11),
         decoration: InputDecoration(
           hintText: 'recipient@example.com',
-          hintStyle: const TextStyle(color: AppColors.muted, fontSize: 11),
-          prefixIcon: const Icon(
+          hintStyle: TextStyle(color: AppColors.muted, fontSize: 11),
+          prefixIcon: Icon(
             Icons.mail_outline_rounded,
             size: 15,
             color: AppColors.muted,
@@ -71,7 +71,7 @@ class RecipientEmailInput extends StatelessWidget {
           contentPadding: const EdgeInsets.symmetric(horizontal: 11),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(6),
-            borderSide: const BorderSide(color: AppColors.border),
+            borderSide: BorderSide(color: AppColors.border),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(6),

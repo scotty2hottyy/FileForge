@@ -135,7 +135,7 @@ class CompletionPage extends StatelessWidget {
                   style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'File conversion is not available yet.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: AppColors.muted, fontSize: 12),
@@ -165,7 +165,7 @@ class CompletionPage extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 13),
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -271,7 +271,7 @@ class _MockDropdown extends StatelessWidget {
       child: Row(
         children: [
           Expanded(child: Text(value, style: const TextStyle(fontSize: 12))),
-          const Icon(
+          Icon(
             Icons.keyboard_arrow_down,
             size: 18,
             color: AppColors.muted,
@@ -343,7 +343,7 @@ class _ExampleTile extends StatelessWidget {
                 Text(from, style: const TextStyle(fontSize: 10, height: 1.3)),
                 Text(
                   caption,
-                  style: const TextStyle(color: AppColors.muted, fontSize: 9),
+                  style: TextStyle(color: AppColors.muted, fontSize: 9),
                 ),
               ],
             ),
