@@ -68,6 +68,35 @@ Future<void> upload(FileSelectionController controller) async {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets('theme toggle preserves navigation and selected files', (tester) async {
+    lightModeNotifier.value = false;
+    addTearDown(() => lightModeNotifier.value = false);
+    final selection = FileSelectionController(
+      picker: () async => [TestFile('kept.txt', 12)],
+      historyStore: MemoryHistory(),
+    );
+    addTearDown(selection.dispose);
+    await selection.pickFiles();
+    await tester.pumpWidget(FileForgeApp(selection: selection));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('My Files'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Use light mode'));
+    await tester.pumpAndSettle();
+    expect(find.text('Recent transfers'), findsOneWidget);
+    expect(Theme.of(tester.element(find.text('Recent transfers'))).brightness,
+        Brightness.light);
+    expect(selection.files.single.name, 'kept.txt');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(RecipientEmailInput), findsOneWidget);
+    expect(selection.files.single.name, 'kept.txt');
+    await tester.tap(find.byTooltip('Use dark mode'));
+    await tester.pumpAndSettle();
+    expect(lightModeNotifier.value, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   test('multiple transfers persist metadata, refresh each job, and retain terminal status', () async {
     final service = FakeUploads();
     final store = MemoryHistory();

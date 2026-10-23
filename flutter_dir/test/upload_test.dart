@@ -491,6 +491,8 @@ void main() {
         isNull,
       );
       pending.complete(response(confirmation(1)));
+      await tester.pump();
+      expect(find.text('Upload successful!'), findsOneWidget);
       await tester.pumpAndSettle();
       expect(find.text('real.txt'), findsOneWidget);
       expect(find.text(testUrl), findsOneWidget);

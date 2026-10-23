@@ -44,15 +44,24 @@ void main() {
 
 enum AppScreen { landing, upload, history, details, retrieve }
 
+final ValueNotifier<bool> lightModeNotifier = ValueNotifier<bool>(false);
+
 abstract final class AppColors {
-  static const background = Color(0xFF081321);
-  static const surface = Color(0xFF0D1B2B);
-  static const raised = Color(0xFF12243A);
-  static const border = Color(0xFF223A55);
+  static bool get _light => lightModeNotifier.value;
+  static Color get background =>
+      _light ? const Color(0xFFF3F6FB) : const Color(0xFF081321);
+  static Color get surface =>
+      _light ? const Color(0xFFFFFFFF) : const Color(0xFF0D1B2B);
+  static Color get raised =>
+      _light ? const Color(0xFFE9EFF8) : const Color(0xFF12243A);
+  static Color get border =>
+      _light ? const Color(0xFFD0DAE8) : const Color(0xFF223A55);
   static const blue = Color(0xFF1683FF);
   static const blueLight = Color(0xFF42A5FF);
-  static const text = Color(0xFFE8F0FC);
-  static const muted = Color(0xFF91A5C0);
+  static Color get text =>
+      _light ? const Color(0xFF0F1C2E) : const Color(0xFFE8F0FC);
+  static Color get muted =>
+      _light ? const Color(0xFF5B6B82) : const Color(0xFF91A5C0);
   static const green = Color(0xFF18B889);
   static const amber = Color(0xFFFFBC42);
   static const red = Color(0xFFFF5E65);
@@ -103,27 +112,36 @@ class _FileForgeAppState extends State<FileForgeApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'FileForge',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: AppColors.background,
-        colorScheme: const ColorScheme.dark(
-          primary: AppColors.blue,
-          surface: AppColors.surface,
-          onSurface: AppColors.text,
+    return ValueListenableBuilder<bool>(
+      valueListenable: lightModeNotifier,
+      builder: (context, light, _) => MaterialApp(
+        title: 'FileForge',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          brightness: light ? Brightness.light : Brightness.dark,
+          scaffoldBackgroundColor: AppColors.background,
+          colorScheme: light
+              ? ColorScheme.light(
+                  primary: AppColors.blue,
+                  surface: AppColors.surface,
+                  onSurface: AppColors.text,
+                )
+              : ColorScheme.dark(
+                  primary: AppColors.blue,
+                  surface: AppColors.surface,
+                  onSurface: AppColors.text,
+                ),
+          fontFamily: 'Roboto',
+          useMaterial3: true,
         ),
-        fontFamily: 'Roboto',
-        useMaterial3: true,
-      ),
-      navigatorKey: _navigator,
-      home: _screen(AppScreen.upload),
-      onGenerateRoute: (settings) => MaterialPageRoute<void>(
-        settings: settings,
-        builder: (_) => _screen(
-          AppScreen.values.byName(settings.name!),
-          settings.arguments as TransferHistoryEntry?,
+        navigatorKey: _navigator,
+        home: _screen(AppScreen.upload),
+        onGenerateRoute: (settings) => MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => _screen(
+            AppScreen.values.byName(settings.name!),
+            settings.arguments as TransferHistoryEntry?,
+          ),
         ),
       ),
     );

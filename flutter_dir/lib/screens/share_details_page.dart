@@ -142,21 +142,21 @@ class ShareDetailsPage extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    const Text(
+                    Text(
                       'Share Link',
                       style: TextStyle(color: AppColors.muted, fontSize: 10),
                     ),
                     const SizedBox(height: 6),
                     _CopyField(value: link, buttonLabel: 'Copy Link'),
                     const SizedBox(height: 14),
-                    const Text(
+                    Text(
                       'Access Code',
                       style: TextStyle(color: AppColors.muted, fontSize: 10),
                     ),
                     const SizedBox(height: 6),
                     _CopyField(value: code, buttonLabel: 'Copy Code'),
                     const SizedBox(height: 13),
-                    const Text(
+                    Text(
                       'Files are removed after download receipt is confirmed\n'
                       '(or expire 7 days after upload without confirmation).',
                       style: TextStyle(

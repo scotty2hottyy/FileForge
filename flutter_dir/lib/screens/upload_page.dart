@@ -57,7 +57,7 @@ class UploadPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   if (selectedFiles.isEmpty)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.symmetric(vertical: 18),
                       child: Text(
                         'No files selected. Tap above to choose files.',
@@ -74,7 +74,7 @@ class UploadPage extends StatelessWidget {
                     if (i < selectedFiles.length - 1) const SizedBox(height: 8),
                   ],
                   const SizedBox(height: 17),
-                  const Text(
+                  Text(
                     'Recipient email',
                     style: TextStyle(color: AppColors.muted, fontSize: 10),
                   ),
@@ -84,7 +84,7 @@ class UploadPage extends StatelessWidget {
                     enabled: !selection.busy,
                   ),
                   const SizedBox(height: 13),
-                  const Text(
+                  Text(
                     'Files are removed after receipt confirmation or expire after 7 days.',
                     style: TextStyle(color: AppColors.muted, fontSize: 11),
                   ),
@@ -103,7 +103,16 @@ class UploadPage extends StatelessWidget {
                             final uploaded = await selection.upload(
                               () => _requestUploadToken(context),
                             );
-                            if (uploaded && context.mounted) onUploaded?.call();
+                            if (!context.mounted) return;
+                            _showUploadResultMessage(
+                              context,
+                              success: uploaded,
+                              message: uploaded
+                                  ? 'Upload successful!'
+                                  : selection.error ??
+                                        'Upload failed. Please try again.',
+                            );
+                            if (uploaded) onUploaded?.call();
                           },
                     width: double.infinity,
                     height: 44,
@@ -122,7 +131,7 @@ class UploadPage extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Text(
+                        Text(
                           'Enter the access code shared with you.',
                           style: TextStyle(color: AppColors.muted),
                         ),
@@ -156,6 +165,33 @@ class UploadPage extends StatelessWidget {
       },
     );
   }
+}
+
+void _showUploadResultMessage(
+  BuildContext context, {
+  required bool success,
+  required String message,
+}) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        backgroundColor: success ? AppColors.green : AppColors.red,
+        content: Row(
+          children: [
+            Icon(
+              success ? Icons.check_circle_outline : Icons.error_outline,
+              color: Colors.white,
+              size: 18,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(message, style: const TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
+      ),
+    );
 }
 
 class _DashedDropZone extends StatefulWidget {
@@ -219,7 +255,7 @@ class _DashedDropZoneState extends State<_DashedDropZone> {
                 _supportsDrop
                     ? 'or click to select one or more files'
                     : 'Choose one or more files from your device',
-                style: const TextStyle(color: AppColors.muted, fontSize: 11),
+                style: TextStyle(color: AppColors.muted, fontSize: 11),
               ),
             ],
           ),
@@ -293,14 +329,14 @@ class _SelectedFileRow extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   '${file.type} · ${file.size}',
-                  style: const TextStyle(color: AppColors.muted, fontSize: 10),
+                  style: TextStyle(color: AppColors.muted, fontSize: 10),
                 ),
               ],
             ),
           ),
           IconButton(
             onPressed: onRemove,
-            icon: const Icon(Icons.close, size: 16, color: AppColors.muted),
+            icon: Icon(Icons.close, size: 16, color: AppColors.muted),
             tooltip: 'Remove file',
           ),
         ],

@@ -20,7 +20,7 @@ class HistoryPage extends StatelessWidget {
                 subtitle: 'Saved on this device · Last 50 upload attempts',
               ),
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'Statuses are last known results. Received requires the recipient to confirm receipt.',
                 style: TextStyle(color: AppColors.muted, fontSize: 12),
               ),

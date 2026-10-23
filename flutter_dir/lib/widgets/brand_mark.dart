@@ -18,7 +18,7 @@ class BrandMark extends StatelessWidget {
           child: const Icon(Icons.cloud_rounded, color: Colors.white, size: 23),
         ),
         const SizedBox(width: 10),
-        const Column(
+        Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [

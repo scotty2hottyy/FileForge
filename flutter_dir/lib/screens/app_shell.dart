@@ -67,11 +67,19 @@ class AppShell extends StatelessWidget {
                 Container(
                   height: 66,
                   padding: const EdgeInsets.symmetric(horizontal: 25),
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: AppColors.surface,
                     border: Border(bottom: BorderSide(color: AppColors.border)),
                   ),
-                  child: const Row(children: [BrandMark()]),
+                  child: Row(children: [
+                    const BrandMark(),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: lightModeNotifier.value ? 'Use dark mode' : 'Use light mode',
+                      icon: Icon(lightModeNotifier.value ? Icons.dark_mode_outlined : Icons.light_mode_outlined),
+                      onPressed: () => lightModeNotifier.value = !lightModeNotifier.value,
+                    ),
+                  ]),
                 ),
                 if (compact)
                   Container(
@@ -89,7 +97,7 @@ class AppShell extends StatelessWidget {
                         Container(
                           width: 208,
                           padding: const EdgeInsets.fromLTRB(16, 20, 14, 16),
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             color: AppColors.surface,
                             border: Border(
                               right: BorderSide(color: AppColors.border),

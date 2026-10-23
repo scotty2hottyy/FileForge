@@ -72,7 +72,7 @@ class _ReceiveFilesFormState extends State<ReceiveFilesForm> {
   ) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 10)),
+      Text(label, style: TextStyle(color: AppColors.muted, fontSize: 10)),
       const SizedBox(height: 6),
       TextField(
         controller: controller,

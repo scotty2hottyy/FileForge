@@ -50,7 +50,7 @@ class LandingPage extends StatelessWidget {
                                     ),
                               ),
                               const SizedBox(height: 20),
-                              const Text(
+                              Text(
                                 'Send files securely, retrieve them with a unique link\n'
                                 'and code, and convert between file types — all in one place.',
                                 textAlign: TextAlign.center,
@@ -198,7 +198,7 @@ class _Feature extends StatelessWidget {
           Text(
             description,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.muted,
               fontSize: 12,
               height: 1.6,

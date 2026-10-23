@@ -19,7 +19,7 @@ class RetrievePage extends StatelessWidget {
           Container(
             height: 66,
             padding: const EdgeInsets.symmetric(horizontal: 25),
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               color: AppColors.surface,
               border: Border(bottom: BorderSide(color: AppColors.border)),
             ),
@@ -55,7 +55,7 @@ class RetrievePage extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        const Text(
+                        Text(
                           'Enter a transfer code or share link from the sender to open the download page.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
@@ -69,7 +69,7 @@ class RetrievePage extends StatelessWidget {
                           openBrowser: openBrowser,
                         ),
                         const SizedBox(height: 14),
-                        const Text(
+                        Text(
                           'Files are removed after receipt is confirmed, or expire after seven days.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
