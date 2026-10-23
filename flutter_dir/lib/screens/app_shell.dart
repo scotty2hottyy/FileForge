@@ -5,45 +5,107 @@ class AppShell extends StatelessWidget {
     required this.screen,
     required this.onNavigate,
     required this.selection,
+    this.detailEntry,
+    this.onOpenTransfer,
     super.key,
   });
-
   final FileSelectionController selection;
   final AppScreen screen;
   final ValueChanged<AppScreen> onNavigate;
+  final TransferHistoryEntry? detailEntry;
+  final ValueChanged<TransferHistoryEntry>? onOpenTransfer;
+
+  void _back(BuildContext context) {
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    } else {
+      onNavigate(AppScreen.upload);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final isStandalone = screen == AppScreen.retrieve;
-    if (isStandalone) {
-      return RetrievePage(onBack: () => onNavigate(AppScreen.upload));
+    if (screen == AppScreen.retrieve) {
+      return RetrievePage(onBack: () => _back(context));
     }
-
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 760;
+        final inFiles =
+            screen == AppScreen.history || screen == AppScreen.details;
+        final navigation = [
+          if (compact) ...[
+            _CompactNavItem(
+              label: 'Home',
+              selected: !inFiles,
+              onTap: () => onNavigate(AppScreen.upload),
+            ),
+            _CompactNavItem(
+              label: 'My Files',
+              selected: inFiles,
+              onTap: () => onNavigate(AppScreen.history),
+            ),
+          ] else ...[
+            _NavItem(
+              icon: Icons.home_outlined,
+              label: 'Home',
+              selected: !inFiles,
+              onTap: () => onNavigate(AppScreen.upload),
+            ),
+            _NavItem(
+              icon: Icons.folder_open_outlined,
+              label: 'My Files',
+              selected: inFiles,
+              onTap: () => onNavigate(AppScreen.history),
+            ),
+          ],
+        ];
         return Scaffold(
           body: SafeArea(
             child: Column(
               children: [
-                _AppHeader(),
+                Container(
+                  height: 66,
+                  padding: const EdgeInsets.symmetric(horizontal: 25),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    border: Border(bottom: BorderSide(color: AppColors.border)),
+                  ),
+                  child: Row(children: [
+                    const BrandMark(),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: lightModeNotifier.value ? 'Use dark mode' : 'Use light mode',
+                      icon: Icon(lightModeNotifier.value ? Icons.dark_mode_outlined : Icons.light_mode_outlined),
+                      onPressed: () => lightModeNotifier.value = !lightModeNotifier.value,
+                    ),
+                  ]),
+                ),
                 if (compact)
-                  _CompactNavigation(
-                    screen: screen,
-                    onNavigate: onNavigate,
-                    onSettings: () => _showLocalSettings(context, selection),
+                  Container(
+                    height: 54,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
+                    ),
+                    child: Row(children: navigation),
                   ),
                 Expanded(
                   child: Row(
                     children: [
                       if (!compact)
-                        _Sidebar(
-                          screen: screen,
-                          onNavigate: onNavigate,
-                          onSettings: () =>
-                              _showLocalSettings(context, selection),
+                        Container(
+                          width: 208,
+                          padding: const EdgeInsets.fromLTRB(16, 20, 14, 16),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            border: Border(
+                              right: BorderSide(color: AppColors.border),
+                            ),
+                          ),
+                          child: Column(children: navigation),
                         ),
-                      Expanded(child: _screenContent(context)),
+                      Expanded(child: _content(context)),
                     ],
                   ),
                 ),
@@ -55,172 +117,46 @@ class AppShell extends StatelessWidget {
     );
   }
 
-  Widget _screenContent(BuildContext context) {
+  Widget _content(BuildContext context) {
     switch (screen) {
       case AppScreen.upload:
         return UploadPage(
           selection: selection,
-          onUploaded: () => onNavigate(AppScreen.details),
-          onOpenDetails: () => onNavigate(AppScreen.details),
+          onUploaded: () {
+            if (onOpenTransfer != null && selection.history.isNotEmpty) {
+              onOpenTransfer!(selection.history.first);
+            } else {
+              onNavigate(AppScreen.details);
+            }
+          },
+          onOpenRetrieve: () => onNavigate(AppScreen.retrieve),
+        );
+      case AppScreen.history:
+        return HistoryPage(
+          selection: selection,
+          onOpen: (entry) {
+            if (onOpenTransfer != null) {
+              onOpenTransfer!(entry);
+            } else {
+              onNavigate(AppScreen.details);
+            }
+          },
         );
       case AppScreen.details:
         return ListenableBuilder(
           listenable: selection,
           builder: (context, _) => ShareDetailsPage(
-            transfer: selection.latestTransfer,
-            status: selection.transferStatus,
-            onBack: () => onNavigate(AppScreen.upload),
+            transfer: detailEntry?.transfer ?? selection.latestTransfer,
+            status: detailEntry?.status ?? selection.transferStatus,
+            onBack: () => _back(context),
             onPreviewRetrieve: () => onNavigate(AppScreen.retrieve),
           ),
         );
-      case AppScreen.convert:
-        return ConversionPage(
-          onPreviewComplete: () => onNavigate(AppScreen.complete),
-        );
-      case AppScreen.complete:
-        return CompletionPage(
-          onConvertAnother: () => onNavigate(AppScreen.convert),
-        );
       case AppScreen.landing:
+        return LandingPage(onGetStarted: () => onNavigate(AppScreen.upload));
       case AppScreen.retrieve:
         return const SizedBox.shrink();
     }
-  }
-}
-
-class _AppHeader extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 66,
-      padding: const EdgeInsets.symmetric(horizontal: 25),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border(bottom: BorderSide(color: AppColors.border)),
-      ),
-      child: Row(
-        children: [
-          const BrandMark(),
-          const Spacer(),
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: AppColors.raised,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.person_rounded,
-              size: 19,
-              color: AppColors.muted,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Sidebar extends StatelessWidget {
-  const _Sidebar({
-    required this.screen,
-    required this.onNavigate,
-    required this.onSettings,
-  });
-
-  final VoidCallback onSettings;
-
-  final AppScreen screen;
-  final ValueChanged<AppScreen> onNavigate;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 208,
-      padding: const EdgeInsets.fromLTRB(16, 20, 14, 16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border(right: BorderSide(color: AppColors.border)),
-      ),
-      child: Column(
-        children: [
-          _NavItem(
-            icon: Icons.home_outlined,
-            label: 'Home',
-            selected: screen == AppScreen.upload,
-            onTap: () => onNavigate(AppScreen.upload),
-          ),
-          _NavItem(
-            icon: Icons.folder_open_outlined,
-            label: 'My Files',
-            selected: screen == AppScreen.details,
-            onTap: () => onNavigate(AppScreen.details),
-          ),
-          _NavItem(
-            icon: Icons.swap_horiz_rounded,
-            label: 'Convert',
-            selected:
-                screen == AppScreen.convert || screen == AppScreen.complete,
-            onTap: () => onNavigate(AppScreen.convert),
-          ),
-          _NavItem(
-            icon: Icons.settings_outlined,
-            label: 'Settings',
-            selected: false,
-            onTap: onSettings,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CompactNavigation extends StatelessWidget {
-  const _CompactNavigation({
-    required this.screen,
-    required this.onNavigate,
-    required this.onSettings,
-  });
-
-  final VoidCallback onSettings;
-
-  final AppScreen screen;
-  final ValueChanged<AppScreen> onNavigate;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 54,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border(bottom: BorderSide(color: AppColors.border)),
-      ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        child: Row(
-          children: [
-            _CompactNavItem(
-              label: 'Home',
-              selected: screen == AppScreen.upload,
-              onTap: () => onNavigate(AppScreen.upload),
-            ),
-            _CompactNavItem(
-              label: 'My Files',
-              selected: screen == AppScreen.details,
-              onTap: () => onNavigate(AppScreen.details),
-            ),
-            _CompactNavItem(
-              label: 'Convert',
-              selected:
-                  screen == AppScreen.convert || screen == AppScreen.complete,
-              onTap: () => onNavigate(AppScreen.convert),
-            ),
-            _CompactNavItem(label: 'Settings', onTap: onSettings),
-          ],
-        ),
-      ),
-    );
   }
 }
 

@@ -41,8 +41,9 @@ per-user authentication rather than shipping or sharing the server API key.
 A failed upload keeps the selected files for an explicit retry. Network failures
 and timeouts can leave the outcome uncertain; check the recipient inbox before
 retrying to avoid duplicate transfers. Successful uploads clear the selection.
-Only the latest successful transfer is retained for the current session; the
-Recent Uploads list shows that transfer’s real files, not persistent file history.
+My Files saves the last 50 upload attempts on this device, including filenames,
+sizes, recipient, local attempt time, returned link/code/job ID and last confirmed
+status. File contents, local file paths and API keys are not stored in history.
 
 Android, iOS and desktop use native HTTP clients. Flutter web also requires the
 backend or reverse proxy to allow the app origin and the Authorization header
@@ -57,8 +58,8 @@ After upload, scan the QR displayed on Share Details with another device’s cam
 or QR reader to open the actual transfer URL. **Save QR** optionally exports a PNG.
 No in-app camera scanner or API key is needed for recipient retrieval.
 
-Choose **My Files → Retrieve a file**. Enter the sender's case-sensitive access
-code or paste the share link; either works alone. If both are entered, they must
+Use **Home → Receive Files** for a case-sensitive access code. Choose **Use a share
+link** for the full retrieval form; a code or share link works alone. If both are entered, they must
 match. Continue checks the public transfer page and opens it in the browser.
 Invalid, expired, unavailable, network-failed and browser-launch-failed requests
 show feedback. The existing browser flow handles downloads and receipt confirmation.
@@ -66,3 +67,34 @@ show feedback. The existing browser flow handles downloads and receipt confirmat
 To test both paths with one file, use Download directly first; confirming receipt
 removes the transfer. Flutter web preflight requires deployment CORS permission
 for the app origin. Native mobile and desktop clients do not require CORS.
+
+
+## Recent history and Android navigation
+
+Home and My Files are the available navigation entries. Placeholder profile,
+Settings and conversion pages have been removed. Android Back dismisses dialogs
+first, returns from retrieval/details to the preceding route, and returns from
+My Files to Home. At Home, normal Android exit behavior is retained. File selection
+and upload state remain app-owned when switching routes.
+
+History is local preferences storage, not a synchronized server history. There is
+no backend history-list endpoint, so earlier transfers made before this feature,
+on other devices, or after clearing application data cannot be recovered here.
+Opening a saved entry shows its own original share details, not the latest upload.
+
+Uploading/failed attempts come from local upload events. An interrupted upload
+restored after an app restart has an unknown outcome, not a fabricated failure or
+success. Check the recipient inbox before retrying ambiguous uploads. Received
+and Expired are recorded only from authenticated GET /jobs/{job_id} responses;
+no status is inferred from opening a link or from local elapsed time. Direct
+browser downloads without receipt acknowledgment may still be awaiting receipt.
+
+Pending jobs refresh every 15 seconds while this app session has a key. After a
+restart use Authorize status refresh in My Files, or upload with the development
+key again. A failed refresh retains the last known result and offers reauthorization;
+entries without a backend job ID cannot obtain recipient status. Last-confirmed
+times are displayed. Failed storage operations show a warning and retain session
+history. Preferences are best-effort storage, not a durable server audit log.
+
+No server changes or deployment are needed. Added Flutter shared_preferences for
+local storage; existing package versions were not upgraded.

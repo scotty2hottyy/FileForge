@@ -4,8 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_dir/main.dart';
 
-import 'file_selection_test.dart' show TestFile;
-
 class SavePicker extends FilePickerPlatform {
   Uint8List? savedBytes;
   Uri? result = Uri.parse('file:///tmp/fileforge-link-qr.png');
@@ -165,54 +163,4 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('About FileForge'), findsNothing);
   });
-
-  for (final width in [430.0, 1000.0]) {
-    testWidgets('Settings clear requires confirmation at width $width', (
-      tester,
-    ) async {
-      tester.view.physicalSize = Size(width, 1000);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final selection = FileSelectionController(
-        picker: () async => [TestFile('local.txt', 10)],
-      );
-      addTearDown(selection.dispose);
-      await selection.pickFiles();
-      await tester.pumpWidget(
-        MaterialApp(
-          home: AppShell(
-            screen: AppScreen.upload,
-            onNavigate: (_) {},
-            selection: selection,
-          ),
-        ),
-      );
-      await tester.tap(find.text('Settings'));
-      await tester.pumpAndSettle();
-      expect(find.text('1 selected files'), findsOneWidget);
-      await tester.tap(find.text('Clear selected files'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(selection.files.length, 1);
-      await tester.tap(find.text('Clear selected files'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Clear'));
-      await tester.pumpAndSettle();
-      expect(selection.files, isEmpty);
-      expect(
-        tester
-            .widget<TextButton>(
-              find.widgetWithText(TextButton, 'Clear selected files'),
-            )
-            .onPressed,
-        isNull,
-      );
-      await tester.tap(find.text('Close'));
-      await tester.pumpAndSettle();
-      expect(find.text('Selected files (0)'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-  }
 }

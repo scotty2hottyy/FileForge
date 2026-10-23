@@ -74,16 +74,23 @@ class UploadService {
   }) async {
     final client = _clientFactory();
     try {
-      final response = await client
-          .get(
-            Uri.https(endpoint.host, '/jobs/${Uri.encodeComponent(jobId)}'),
-            headers: {'Authorization': 'Bearer ${token.trim()}'},
-          )
-          .timeout(const Duration(seconds: 15));
+      final request =
+          http.Request(
+              'GET',
+              Uri.https(endpoint.host, '/jobs/${Uri.encodeComponent(jobId)}'),
+            )
+            ..followRedirects = false
+            ..headers['Authorization'] = 'Bearer ${token.trim()}';
+      final response = await (() async => http.Response.fromStream(
+        await client.send(request),
+      ))().timeout(const Duration(seconds: 15));
       if (response.statusCode != 200) return null;
       final data = jsonDecode(response.body);
-      final status = data is Map ? data['status'] : null;
-      return status is String ? status : null;
+      if (data is! Map || data['job_id'] != jobId) return null;
+      final status = data['status'];
+      return ['submitted', 'downloaded', 'expired'].contains(status)
+          ? status as String
+          : null;
     } catch (_) {
       return null;
     } finally {

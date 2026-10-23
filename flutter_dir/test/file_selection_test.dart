@@ -180,7 +180,7 @@ void main() {
     await tester.tap(find.text('Add more files'));
     await tester.pumpAndSettle();
     expect(find.text('Selected files (3)'), findsOneWidget);
-    await tester.tap(find.text('Convert').first);
+    await tester.tap(find.text('My Files').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
@@ -220,7 +220,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: UploadPage(selection: selection, onOpenDetails: () {}),
+          body: UploadPage(selection: selection, onOpenRetrieve: () {}),
         ),
       ),
     );

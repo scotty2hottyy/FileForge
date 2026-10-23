@@ -50,19 +50,6 @@ class _SectionHeading extends StatelessWidget {
   );
 }
 
-class _StepLabel extends StatelessWidget {
-  const _StepLabel({required this.number, required this.label});
-
-  final String number;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    '$number $label',
-    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-  );
-}
-
 class _SurfaceCard extends StatelessWidget {
   const _SurfaceCard({
     required this.child,

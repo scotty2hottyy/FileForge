@@ -58,7 +58,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: UploadPage(selection: selection, onOpenDetails: () {}),
+            body: UploadPage(selection: selection, onOpenRetrieve: () {}),
           ),
         ),
       );

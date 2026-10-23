@@ -4,8 +4,10 @@ class FileSelectionController extends ChangeNotifier {
   FileSelectionController({
     Future<List<PlatformFile>> Function()? picker,
     UploadService? uploadService,
+    TransferHistoryStore? historyStore,
   }) : _picker = picker ?? (() => FilePicker.pickFiles(type: FileType.any)),
-       _uploadService = uploadService ?? UploadService();
+       _uploadService = uploadService ?? UploadService(),
+       _historyStore = historyStore ?? TransferHistoryStore();
 
   final Future<List<PlatformFile>> Function() _picker;
   final List<SelectedFileItem> _files = [];
@@ -20,41 +22,131 @@ class FileSelectionController extends ChangeNotifier {
   bool _checkingStatus = false;
   static const statusPollInterval = Duration(seconds: 15);
 
+  final TransferHistoryStore _historyStore;
+  final List<TransferHistoryEntry> _history = [];
+  List<TransferHistoryEntry> get history => List.unmodifiable(_history);
+  String? historyWarning;
+  String? statusWarning;
+  Future<void>? _restoring;
+  Future<void> _writes = Future.value();
+  bool get checkingStatus => _checkingStatus;
+  bool get hasStatusKey => _sessionToken != null;
+  Future<void> get historySaved => _writes;
+
+  Future<void> restoreHistory() => _restoring ??= _loadHistory();
+  Future<void> _loadHistory() async {
+    try {
+      final raw = await _historyStore.read().timeout(
+        const Duration(seconds: 3),
+      );
+      if (_disposed || raw == null) return;
+      final records = jsonDecode(raw) as List;
+      for (final record in records.take(50)) {
+        try {
+          final entry = TransferHistoryEntry.fromJson(
+            record as Map<String, dynamic>,
+          );
+          if (!_history.any((existing) => existing.id == entry.id)) {
+            _history.add(entry);
+          }
+        } catch (_) {
+          historyWarning = 'Some saved history could not be read.';
+        }
+      }
+      _history.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    } catch (_) {
+      historyWarning = 'Saved history is unavailable. New transfers remain visible in this session.';
+    } finally {
+      _notify();
+    }
+  }
+
+  void _saveHistory() {
+    final snapshot = jsonEncode(
+      _history.take(50).map((entry) => entry.toJson()).toList(),
+    );
+    _writes = _writes.then((_) async {
+      try {
+        await _historyStore.write(snapshot);
+      } catch (_) {
+        historyWarning =
+            'History could not be saved. It remains available in this session.';
+        _notify();
+      }
+    });
+  }
+
   void _startStatusPolling() {
     _statusTimer?.cancel();
     _statusTimer = null;
-    final transfer = latestTransfer;
-    if (_disposed || transfer?.jobId == null) return;
+    if (_disposed || _sessionToken == null) return;
+    if (!_history.any(
+          (entry) =>
+              entry.status == 'submitted' && entry.transfer?.jobId != null,
+        ) &&
+        latestTransfer?.jobId == null) {
+      return;
+    }
     _statusTimer = Timer.periodic(statusPollInterval, (_) => refreshStatus());
   }
 
-  Future<void> refreshStatus() async {
-    final transfer = latestTransfer;
-    final token = _sessionToken;
-    final jobId = transfer?.jobId;
-    if (_disposed ||
-        _checkingStatus ||
-        transfer == null ||
-        jobId == null ||
-        token == null ||
-        transferStatus != 'submitted') {
+  Future<void> authorizeStatusRefresh(
+    Future<String?> Function() requestToken,
+  ) async {
+    if (_checkingStatus || _disposed) return;
+    _sessionToken ??= (await requestToken())?.trim();
+    if (_disposed) {
+      _sessionToken = null;
       return;
     }
+    if (_sessionToken == null || _sessionToken!.isEmpty) {
+      _sessionToken = null;
+      return;
+    }
+    _startStatusPolling();
+    await refreshStatus();
+  }
+
+  Future<void> refreshStatus() async {
+    final token = _sessionToken;
+    if (_disposed || _checkingStatus || token == null) return;
     _checkingStatus = true;
+    statusWarning = null;
+    _notify();
     try {
-      final status = await _uploadService.fetchJobStatus(
-        jobId: jobId,
-        token: token,
-      );
-      if (_disposed || !identical(transfer, latestTransfer)) return;
-      if (status == 'downloaded' || status == 'expired') {
-        transferStatus = status!;
+      final pending = _history
+          .where(
+            (entry) =>
+                entry.status == 'submitted' && entry.transfer?.jobId != null,
+          )
+          .toList();
+      for (final entry in pending) {
+        final status = await _uploadService.fetchJobStatus(
+          jobId: entry.transfer!.jobId!,
+          token: token,
+        );
+        if (_disposed) return;
+        if (!['submitted', 'downloaded', 'expired'].contains(status)) {
+          statusWarning = 'Could not refresh status. Showing last known results; authorize again to retry.';
+          _sessionToken = null;
+          break;
+        }
+        entry.status = status!;
+        entry.checkedAt = DateTime.now();
+        if (identical(entry.transfer, latestTransfer)) transferStatus = status;
+      }
+      _saveHistory();
+      if (_sessionToken == null ||
+          !_history.any(
+            (entry) =>
+                entry.status == 'submitted' && entry.transfer?.jobId != null,
+          )) {
         _statusTimer?.cancel();
         _statusTimer = null;
-        _notify();
       }
     } finally {
       _checkingStatus = false;
+      _notify();
     }
   }
 
@@ -72,6 +164,7 @@ class FileSelectionController extends ChangeNotifier {
       _notify();
       return false;
     }
+    TransferHistoryEntry? attempt;
     // Lock selection and submission before opening the credential prompt.
     busy = true;
     _notify();
@@ -81,6 +174,17 @@ class FileSelectionController extends ChangeNotifier {
         _sessionToken = null;
         return false;
       }
+      await restoreHistory();
+      if (_disposed) return false;
+      attempt = TransferHistoryEntry(
+        id: '${DateTime.now().microsecondsSinceEpoch}-${_history.length}',
+        createdAt: DateTime.now(),
+        files: List.unmodifiable(_files),
+        recipientEmail: email,
+      );
+      _history.insert(0, attempt);
+      if (_history.length > 50) _history.removeRange(50, _history.length);
+      _saveHistory();
       uploading = true;
       _notify();
       final result = await _uploadService.upload(
@@ -89,6 +193,10 @@ class FileSelectionController extends ChangeNotifier {
         token: _sessionToken!,
       );
       if (_disposed) return false;
+      attempt.transfer = result;
+      attempt.status = 'submitted';
+      attempt.checkedAt = DateTime.now();
+      _saveHistory();
       latestTransfer = result;
       transferStatus = 'submitted';
       _startStatusPolling();
@@ -96,12 +204,20 @@ class FileSelectionController extends ChangeNotifier {
       _files.clear();
       return true;
     } on UploadFailure catch (failure) {
+      if (attempt != null) {
+        attempt.status = 'failed';
+        _saveHistory();
+      }
       error = failure.message;
       if (failure.statusCode == 401 || failure.statusCode == 403) {
         _sessionToken = null;
       }
       return false;
     } catch (_) {
+      if (attempt != null) {
+        attempt.status = 'failed';
+        _saveHistory();
+      }
       error = 'Could not start the upload. Please try again.';
       return false;
     } finally {
