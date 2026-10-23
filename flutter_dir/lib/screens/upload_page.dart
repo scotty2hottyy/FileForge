@@ -53,7 +53,7 @@ class UploadPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   if (selectedFiles.isEmpty)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.symmetric(vertical: 18),
                       child: Text(
                         'No files selected. Tap above to choose files.',
@@ -70,7 +70,7 @@ class UploadPage extends StatelessWidget {
                     if (i < selectedFiles.length - 1) const SizedBox(height: 8),
                   ],
                   const SizedBox(height: 17),
-                  const Text(
+                  Text(
                     'Recipient email',
                     style: TextStyle(color: AppColors.muted, fontSize: 10),
                   ),
@@ -80,7 +80,7 @@ class UploadPage extends StatelessWidget {
                     enabled: !selection.busy,
                   ),
                   const SizedBox(height: 13),
-                  const Text(
+                  Text(
                     'Files are removed after receipt confirmation or expire after 7 days.',
                     style: TextStyle(color: AppColors.muted, fontSize: 11),
                   ),
@@ -234,7 +234,7 @@ class _DashedDropZoneState extends State<_DashedDropZone> {
                 _supportsDrop
                     ? 'or click to select one or more files'
                     : 'Choose one or more files from your device',
-                style: const TextStyle(color: AppColors.muted, fontSize: 11),
+                style: TextStyle(color: AppColors.muted, fontSize: 11),
               ),
             ],
           ),
@@ -308,14 +308,14 @@ class _SelectedFileRow extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   '${file.type} · ${file.size}',
-                  style: const TextStyle(color: AppColors.muted, fontSize: 10),
+                  style: TextStyle(color: AppColors.muted, fontSize: 10),
                 ),
               ],
             ),
           ),
           IconButton(
             onPressed: onRemove,
-            icon: const Icon(Icons.close, size: 16, color: AppColors.muted),
+            icon: Icon(Icons.close, size: 16, color: AppColors.muted),
             tooltip: 'Remove file',
           ),
         ],
@@ -390,7 +390,7 @@ class _TableLabel extends StatelessWidget {
   Widget build(BuildContext context) => Text(
     label,
     overflow: TextOverflow.ellipsis,
-    style: const TextStyle(
+    style: TextStyle(
       color: AppColors.muted,
       fontSize: 10,
       fontWeight: FontWeight.w500,
@@ -467,7 +467,7 @@ class _UploadRow extends StatelessWidget {
                 ),
               ),
               if (!last)
-                const Icon(Icons.more_horiz, size: 17, color: AppColors.muted),
+                Icon(Icons.more_horiz, size: 17, color: AppColors.muted),
             ],
           ),
         ),

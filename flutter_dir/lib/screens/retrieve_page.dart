@@ -74,7 +74,7 @@ class _RetrievePageState extends State<RetrievePage> {
   ) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 10)),
+      Text(label, style: TextStyle(color: AppColors.muted, fontSize: 10)),
       const SizedBox(height: 6),
       TextField(
         controller: controller,
@@ -102,7 +102,7 @@ class _RetrievePageState extends State<RetrievePage> {
             Container(
               height: 66,
               padding: const EdgeInsets.symmetric(horizontal: 25),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: AppColors.surface,
                 border: Border(bottom: BorderSide(color: AppColors.border)),
               ),
@@ -149,7 +149,7 @@ class _RetrievePageState extends State<RetrievePage> {
                             ),
                           ),
                           const SizedBox(height: 8),
-                          const Text(
+                          Text(
                             'Enter a transfer code or share link from the sender\nto open the download page.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
@@ -182,7 +182,7 @@ class _RetrievePageState extends State<RetrievePage> {
                             Text(_message!, textAlign: TextAlign.center),
                           ],
                           const SizedBox(height: 14),
-                          const Text(
+                          Text(
                             'Files are removed after receipt is confirmed, or expire after seven days.',
                             textAlign: TextAlign.center,
                             style: TextStyle(

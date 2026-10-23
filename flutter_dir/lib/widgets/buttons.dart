@@ -24,8 +24,8 @@ class _PrimaryButton extends StatelessWidget {
           backgroundColor: AppColors.blue,
           foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+          padding: EdgeInsets.symmetric(horizontal: 12),
+          textStyle: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
         ),
         child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
@@ -38,13 +38,13 @@ class _SecondaryButton extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.onPressed,
-    this.color = AppColors.text,
+    this.color,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback? onPressed;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -53,8 +53,8 @@ class _SecondaryButton extends StatelessWidget {
       icon: Icon(icon, size: 15),
       label: Text(label, style: const TextStyle(fontSize: 10)),
       style: OutlinedButton.styleFrom(
-        foregroundColor: color,
-        side: const BorderSide(color: AppColors.border),
+        foregroundColor: color ?? AppColors.text,
+        side: BorderSide(color: AppColors.border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       ),

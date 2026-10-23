@@ -119,6 +119,16 @@ void _showLocalSettings(
           children: [
             Text('${selection.files.length} selected files'),
             const SizedBox(height: 12),
+            ValueListenableBuilder<bool>(
+              valueListenable: lightModeNotifier,
+              builder: (context, light, _) => SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Light mode'),
+                value: light,
+                onChanged: (value) => lightModeNotifier.value = value,
+              ),
+            ),
+            const SizedBox(height: 4),
             const Text(
               'Selections are stored only for this session. Clearing the list does not delete files from your device.',
             ),
